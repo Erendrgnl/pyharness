@@ -395,14 +395,28 @@ function buildHero(opts) {
         h('span', { class: 'hero-hint' }, h('kbd', {}, 'Enter'), ' gönder · ', h('kbd', {}, 'Shift'), '+', h('kbd', {}, 'Enter'), ' yeni satır'),
         send)));
 
+  // alt ajan profilli oturum: karşılama hangi ajanla konuşulduğunu gösterir (profil açıklaması gelince alt satıra yazılır)
+  const prof = opts.profile || null;
+  const sub = h('p', { class: 'hero-sub reveal', style: '--i:3' }, prof
+    ? 'Bu sohbet alt ajanın talimatları, araçları ve klasör izinleriyle çalışır.'
+    : 'Bir görev yaz; ajan çalışma dizininde araçlarla tamamlasın, sen canlı izle.');
+  if (prof) {
+    rpc('subagents', 'list').then((d) => {
+      const a = (d?.agents || []).find((x) => x.name === prof);
+      if (a?.description) sub.textContent = a.description;
+    }).catch(() => { /* açıklama yoksa varsayılan metin kalır */ });
+  }
+
   const page = h('div', { class: 'page home' },
     h('div', { class: 'home-bg', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
     h('div', { class: 'home-inner' },
       stage,
-      h('div', { class: 'hero-badge reveal', style: '--i:1' }, 'PyHarness'),
-      h('h1', { class: 'hero-title reveal', style: '--i:2' }, `${greet}, `, h('em', {}, name), ' ', h('span', { class: 'wave' }, '👋')),
-      h('p', { class: 'hero-sub reveal', style: '--i:3' }, 'Bir görev yaz; ajan çalışma dizininde araçlarla tamamlasın, sen canlı izle.'),
-      composer, starters, tiles));
+      h('div', { class: 'hero-badge reveal', style: '--i:1' }, prof ? 'Alt ajan' : 'PyHarness'),
+      prof ? h('h1', { class: 'hero-title reveal', style: '--i:2' }, h('em', {}, prof))
+        : h('h1', { class: 'hero-title reveal', style: '--i:2' }, `${greet}, `, h('em', {}, name), ' ', h('span', { class: 'wave' }, '👋')),
+      sub,
+      // alt ajan sohbetinde genel öneriler ve sayfa kartları yerine yalnızca mesaj kutusu
+      composer, ...(prof ? [] : [starters, tiles])));
 
   // imleç paralaksı: sahne imlece doğru hafifçe kayar
   page.addEventListener('pointermove', (e) => {
@@ -747,7 +761,7 @@ class ChatPage {
     if (empty && !this.heroEl) {
       const m = this.view.meta || {};
       this.heroCtl = buildHero({
-        model: m.model || S.me.default_model || '', mode: m.mode || S.me.default_mode,
+        model: m.model || S.me.default_model || '', mode: m.mode || S.me.default_mode, profile: m.profile || null,
         effort: m.effort || '',
         onModel: (v) => this.update({ model: v }), onMode: (v) => this.update({ mode: v }), onEffort: (v) => this.update({ effort: v }),
         onSubmit: async (text) => { try { await rpc('sessions', 'send', { session_id: this.sid, content: text }); this.sentFirst = true; return true; } catch (e) { toast(e.message, true); return false; } },

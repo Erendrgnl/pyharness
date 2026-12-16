@@ -175,8 +175,10 @@ async def apply(ctx, config) -> None:
             raise ValueError("geçersiz mod")
         if profile:
             subs = _need(ctx, "subagents", "Alt ajan")
-            if subs.get(user["id"], profile) is None:
+            prof = subs.get(user["id"], profile)
+            if prof is None:
                 raise ValueError(f"alt ajan profili yok: {profile}")
+            model = model or prof.get("model") or None      # profilde model tanımlıysa sohbet onunla açılır
         agent = await ctx.agents.create(user["id"], origin="web", model=model, mode=mode, profile=profile or None)
         return agent.session.meta
 

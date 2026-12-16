@@ -44,6 +44,26 @@ async def test_login_rpc_and_csrf(app, user, fake_llm):
         assert any(p["id"] == "scheduler" and p["state"] == "running" for p in plugins["plugins"])
 
 
+async def test_chat_with_subagent_profile_uses_its_model_and_instructions(app, user, fake_llm):
+    root, _ = app
+    await root.services["subagents"].save(user["id"], name="selamlayici", description="Selam verir",
+                                          instructions="Her yanıtı MERHABA ile başlat.", model="fake/m2")
+    seen = {}
+
+    def responder(body):
+        seen["model"], seen["sys"] = body["model"], body["messages"][0]["content"]
+        return text("MERHABA")
+
+    fake_llm.script = [responder]
+    async with client(root) as c:
+        await login(c)
+        s = (await c.post("/api/rpc/sessions/create", headers=H, json={"args": {"profile": "selamlayici"}})).json()["result"]
+        assert s["profile"] == "selamlayici" and s["model"] == "fake/m2"            # profilin modeli
+        await c.post("/api/rpc/sessions/send", headers=H, json={"args": {"session_id": s["id"], "content": "selam"}})
+        await root.services["agents"].get(s["id"]).wait_idle(5)
+    assert seen["model"] == "m2" and "# Rolün: selamlayici\nHer yanıtı MERHABA ile başlat." in seen["sys"]
+
+
 async def test_non_admin_cannot_manage_plugins(app, user):
     root, _ = app
     await root.services["auth"].create_user("mehmet", "parola1234", "user")
