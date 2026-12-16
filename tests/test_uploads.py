@@ -1,7 +1,6 @@
 """Dosya yükleme: kullanıcının çalışma dizinine yazma, ad temizleme, çakışma, sınırlar, sembolik bağlantı saldırıları."""
 from __future__ import annotations
 
-import os
 import stat
 
 import httpx
@@ -10,7 +9,7 @@ import yaml
 from harness.app import build
 from harness.plugins.uploads import Config, safe_name
 
-from conftest import CONFIG
+from conftest import CONFIG, POSIX_PERMS, make_link
 
 H = {"X-Harness": "1"}
 
@@ -18,9 +17,9 @@ H = {"X-Harness": "1"}
 async def make_app(tmp_path, fake_llm, cfg=None):
     data = tmp_path / "data"
     data.mkdir()
-    (data / "config.yaml").write_text(CONFIG)
+    (data / "config.yaml").write_text(CONFIG, encoding="utf-8")
     (data / "profile.yaml").write_text(yaml.safe_dump({
-        "bundles": ["base"], "overrides": [{"id": "uploads", "config": cfg or {}}]}))
+        "bundles": ["base"], "overrides": [{"id": "uploads", "config": cfg or {}}]}), encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     return root, data
 
@@ -57,7 +56,7 @@ async def test_upload_lands_in_user_workspace_uploads(env):
     r = await up(ayse, "notlar.txt", b"icerik")
     assert r.status_code == 200 and r.json()["result"] == {"path": "uploads/notlar.txt", "name": "notlar.txt", "size": 6}
     f = ws(root, uid) / "uploads" / "notlar.txt"
-    assert f.read_bytes() == b"icerik" and stat.S_IMODE(f.stat().st_mode) == 0o644
+    assert f.read_bytes() == b"icerik" and (not POSIX_PERMS or stat.S_IMODE(f.stat().st_mode) == 0o644)
     assert [p.name for p in (ws(root, uid) / "uploads").iterdir()] == ["notlar.txt"]    # geçici dosya kalmaz
 
 
@@ -126,7 +125,7 @@ async def test_symlinked_uploads_dir_is_refused(env, tmp_path):
     root, ayse, me = env
     outside = tmp_path / "disarida"
     outside.mkdir()
-    os.symlink(outside, ws(root, me["user"]["id"]) / "uploads")      # ajanın shell'den kurabileceği saldırı
+    make_link(ws(root, me["user"]["id"]) / "uploads", outside)      # ajanın shell'den kurabileceği saldırı
     r = await up(ayse, "x.txt")
     assert r.status_code == 400 and "sembolik" in r.json()["error"]["message"]
     assert list(outside.iterdir()) == []
@@ -137,7 +136,7 @@ async def test_dangling_symlink_with_same_name_is_not_followed(env, tmp_path):
     d = ws(root, me["user"]["id"]) / "uploads"
     d.mkdir()
     target = tmp_path / "hedef.txt"
-    os.symlink(target, d / "x.txt")                                  # hedefi henüz olmayan sembolik bağlantı
+    make_link(d / "x.txt", target)                                  # hedefi henüz olmayan sembolik bağlantı
     r = await up(ayse, "x.txt", b"veri")
     assert r.status_code == 200 and r.json()["result"]["name"] == "x (1).txt"
     assert not target.exists()
@@ -179,7 +178,7 @@ async def test_user_quota(tmp_path, fake_llm):
 async def test_plugin_off_hides_feature(tmp_path, fake_llm):
     root, data = await make_app(tmp_path, fake_llm)
     await root.dispose()
-    (data / "profile.yaml").write_text(yaml.safe_dump({"bundles": ["base"], "overrides": [{"id": "uploads", "disabled": True}]}))
+    (data / "profile.yaml").write_text(yaml.safe_dump({"bundles": ["base"], "overrides": [{"id": "uploads", "disabled": True}]}), encoding="utf-8")
     root2, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     try:
         c = await login(root2, "ayse")

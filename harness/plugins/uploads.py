@@ -22,6 +22,8 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from harness.compat import O_BINARY, O_NOFOLLOW
+
 name = "uploads"
 inject = ("http", "gateway", "workspace")
 
@@ -69,7 +71,7 @@ class Uploads:
     def target_dir(self, uid: int) -> Path:
         ws = self.ctx.workspace.for_user(uid)
         d = ws / self.config.subdir
-        if d.is_symlink() or (d.exists() and not d.is_dir()):
+        if d.is_symlink() or d.is_junction() or (d.exists() and not d.is_dir()):
             raise ValueError(f"'{self.config.subdir}' çalışma dizininde sembolik bağlantı ya da dosya; yükleme reddedildi")
         d.mkdir(exist_ok=True)
         if d.resolve().parent != ws:
@@ -94,7 +96,7 @@ class Uploads:
             raise OverflowError(f"yükleme klasörü kotası dolu ({self.config.user_quota_mb} MB)")
         tmp = d / f".yukleniyor-{secrets.token_hex(6)}"
         size = 0
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | O_NOFOLLOW | O_BINARY, 0o600)
         try:
             with os.fdopen(fd, "wb") as f:
                 async for chunk in chunks:

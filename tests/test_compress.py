@@ -42,7 +42,7 @@ async def make_app(tmp_path, fake_llm, window=1000, **agent):
     if window:
         cfg["llm"]["providers"][0]["context_windows"] = {"m1": window}
     cfg["agent"].update(agent)
-    (data / "config.yaml").write_text(yaml.safe_dump(cfg))
+    (data / "config.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     user = await root.services["auth"].create_user("ayse", "parola1234", "user")
     return root, user

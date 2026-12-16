@@ -7,6 +7,8 @@ PyHarness ajanlara komut çalıştırma ve dosya yazma yetkisi verir. Bu sayfa g
 - **OS sandbox varsayılan olarak kapalıdır** (`sandbox.mode: none`); bunun yerine `bash` komutları çalışmadan önce yol koruması (`path_guard`) tarafından denetlenir (bkz. [Yol sınırı](permissions.md#yol-sınırı-bir-ajan-yalnızca-kendisine-tanımlı-köklere-erişir); yedek korumadır, güvenlik sınırı değildir). Gerçek sınır için `mode: auto` yapın: Linux'ta
   `bubblewrap` (`apt install bubblewrap`), macOS'ta yerleşik `sandbox-exec` kullanılır. İkisi de yoksa komutlar kısıtsız
   çalışır ve gözetimsiz oturumlar `bash` kullanamaz. `sandbox.mode: none` ile sınır kapatılabilir (önerilmez).
+  **Windows'ta OS sandbox yoktur**: tek koruma `path_guard`'dır. Gerçek sınır gerekiyorsa WSL2 içinde `bwrap` ile çalıştırın
+  (bkz. [Kurulum](installation.md#windowsta-çalıştırma)).
 - Harness'ı ayrı, yetkisiz bir sistem kullanıcısıyla çalıştırın; veri dizini `0700` oluşturulur.
 - Model API anahtarını `config.yaml` yerine `api_key_env` ile verin. Alt süreçlerin ortamından
   `*API_KEY*` ve `HARNESS_*` değişkenleri silinir.

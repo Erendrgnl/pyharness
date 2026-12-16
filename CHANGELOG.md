@@ -2,6 +2,20 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) ilkelerine yakındır.
 
+## [Yayımlanmadı]
+
+### Eklendi
+- **Windows desteği:** sunucu, `bash` aracı (Git Bash), dosya yükleme, Claude Code ve MCP stdio sunucuları Windows'ta
+  çalışır. İşletim sistemi farkları `harness/compat.py` içinde; Linux/macOS davranışı değişmedi. `HARNESS_BASH` ile bash
+  yolu verilebilir. Bkz. `docs/installation.md#windowsta-çalıştırma`.
+- Yol koruması (`path_guard`) Windows yol biçimlerini (`C:\…`, `C:/…`, `/c/…`, UNC) tanır; `cmd`/`powershell`/`wsl`
+  gibi iç içe kabukları ve yol içeren Windows ortam değişkenlerini reddeder.
+- CI artık Windows'ta da çalışır.
+
+### Düzeltildi
+- `write_file`/`edit_file` Windows'ta satır sonlarını CRLF'ye çevirmez.
+- `/Users/ornek`'e dayanan dört pathguard testi macOS dışında başarısızdı.
+
 ## [1.0.0] — 2026-12-16
 
 İlk kararlı sürüm. Lisans: Apache-2.0.

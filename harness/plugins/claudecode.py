@@ -27,6 +27,7 @@ from typing import Any
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from harness.compat import IS_WINDOWS, kill_tree, resolve_command
 from harness.plugins.llm import ChunkCallback, LLMError, LLMResult
 from harness.settings import ProviderSettings
 
@@ -94,7 +95,7 @@ class ClaudeCodeAdapter:
     # --- komut satırı
     def _argv(self, body: dict[str, Any], agent: Any, session_flag: list[str] | None, token: str | None) -> list[str]:
         p = self.provider
-        cmd = [p.cli_command, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
+        cmd = [resolve_command(p.cli_command), "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
         model = body.get("model")
         if model and model != "default":
             cmd += ["--model", model]
@@ -205,7 +206,10 @@ class ClaudeCodeAdapter:
             raise LLMError(f"Claude Code {self.provider.timeout:.0f} sn içinde bitmedi") from exc
         finally:
             if proc.returncode is None:
-                proc.kill()
+                if IS_WINDOWS:
+                    kill_tree(proc)        # claude.cmd → node: tüm ağaç
+                else:
+                    proc.kill()
                 await proc.wait()
             await asyncio.gather(err_task, return_exceptions=True)
 

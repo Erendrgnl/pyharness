@@ -52,7 +52,7 @@ Uygulama iki katmandadır:
 - **Dosya araçları** (`read_file`, `write_file`, `edit_file`, `list_dir`, `find_files`, `grep`, `send_file`): her yol
   sembolik bağlantılar çözüldükten sonra köklere göre denetlenir. Çalışma dizininde duran ama dışarıyı gösteren bağlantılar
   listelenmez, aranmaz ve içeriği okunmaz.
-- **`bash`**: `sandbox.mode: auto/bwrap/seatbelt` ile işletim sistemi düzeyinde sınırlanır (varsayılan `none`: yalnızca aşağıdaki yedek yol koruması): Linux'ta `bwrap`, macOS'ta `sandbox-exec` (Seatbelt).
+- **`bash`**: `sandbox.mode: auto/bwrap/seatbelt` ile işletim sistemi düzeyinde sınırlanır (varsayılan `none`: yalnızca aşağıdaki yedek yol koruması): Linux'ta `bwrap`, macOS'ta `sandbox-exec` (Seatbelt). Windows'ta OS sandbox yoktur; `bash` (Git Bash) yalnızca yol korumasıyla denetlenir. Bu koruma `C:\…`, `/c/…` ve UNC yollarını da tanır.
   Komut yalnızca izinli kökleri ve sistem programlarını/kütüphanelerini görür; harness veri dizini, ev dizini, başka kullanıcıların
   dizinleri ve tanımsız her yol reddedilir. Okuma yalnızca izinli köklerde, yazma yalnızca yazma izni olan köklerde mümkündür.
   `HOME` ve `TMPDIR` çalışma dizinine alınır; ağ `sandbox.allow_network` ile açılır (varsayılan kapalı).

@@ -23,15 +23,19 @@ FAKE = Path(__file__).parent / "fake_claude.py"
 
 @pytest.fixture
 def claude_bin(tmp_path, monkeypatch):
-    exe = tmp_path / "claude"
-    exe.write_text(f"#!{sys.executable}\n" + FAKE.read_text())
-    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    if sys.platform == "win32":                       # Windows'ta shebang yok: npm'in kurduğu gibi bir .cmd sarmalayıcı
+        exe = tmp_path / "claude.cmd"
+        exe.write_text(f'@"{sys.executable}" "{FAKE}" %*\r\n', encoding="utf-8")
+    else:
+        exe = tmp_path / "claude"
+        exe.write_text(f"#!{sys.executable}\n" + FAKE.read_text(encoding="utf-8"), encoding="utf-8")
+        exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
     log = tmp_path / "calls.jsonl"
     monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
     monkeypatch.delenv("FAKE_CLAUDE_MODE", raising=False)
 
     def calls() -> list[dict]:
-        return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+        return [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
     return SimpleNamespace(path=str(exe), calls=calls)
 
@@ -138,7 +142,7 @@ async def cc_app(tmp_path, claude_bin):
     data.mkdir()
     extra = (f"    - id: claudecode\n      api: claudecode\n      cli_command: {claude_bin.path}\n"
              "      models: [sonnet, opus]\n")
-    (data / "config.yaml").write_text(CONFIG.replace("  default: fake/m1", extra + "  default: fake/m1"))
+    (data / "config.yaml").write_text(CONFIG.replace("  default: fake/m1", extra + "  default: fake/m1"), encoding="utf-8")
     root, _ = await build(data)
     yield root
     await root.dispose()

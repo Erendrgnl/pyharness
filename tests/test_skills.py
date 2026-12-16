@@ -15,15 +15,15 @@ from fake_llm import call, text
 from harness.app import build
 from harness.plugins.skills import Config, build_skill_md, parse_skill_md, slugify
 
-from conftest import CONFIG
+from conftest import CONFIG, POSIX_PERMS
 
 
 async def make_app(tmp_path, fake_llm, skills_config=None):
     data = tmp_path / "data"
     data.mkdir()
-    (data / "config.yaml").write_text(CONFIG)
+    (data / "config.yaml").write_text(CONFIG, encoding="utf-8")
     (data / "profile.yaml").write_text(yaml.safe_dump({
-        "bundles": ["base"], "overrides": [{"id": "skills", "config": skills_config or {}}]}))
+        "bundles": ["base"], "overrides": [{"id": "skills", "config": skills_config or {}}]}), encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     return root, data
 
@@ -67,10 +67,11 @@ async def test_files_permissions_layout_and_roundtrip(env):
     uid = user["id"]
     await svc.save(uid, skill(files={"references/api.md": "API notları"}))
     d = data / "skills_users" / str(uid) / "kod"
-    assert stat.S_IMODE(d.parent.stat().st_mode) == 0o700 and stat.S_IMODE(d.stat().st_mode) == 0o700
-    assert stat.S_IMODE((d / "SKILL.md").stat().st_mode) == 0o600
-    assert stat.S_IMODE((d / "references" / "api.md").stat().st_mode) == 0o600
-    meta, body = parse_skill_md((d / "SKILL.md").read_text())
+    if POSIX_PERMS:
+        assert stat.S_IMODE(d.parent.stat().st_mode) == 0o700 and stat.S_IMODE(d.stat().st_mode) == 0o700
+        assert stat.S_IMODE((d / "SKILL.md").stat().st_mode) == 0o600
+        assert stat.S_IMODE((d / "references" / "api.md").stat().st_mode) == 0o600
+    meta, body = parse_skill_md((d / "SKILL.md").read_text(encoding="utf-8"))
     assert meta == {"name": "kod", "description": "Kod incelerken kullan"} and body.startswith("# Adımlar")
     got = svc.get(uid, "kod")
     assert got["contents"] == {"references/api.md": "API notları"} and got["enabled"] is True
@@ -245,7 +246,7 @@ async def test_remove_prunes_profiles_state_and_overrides(env):
     await svc.remove(uid, "kod")
     assert svc.store.profiles(uid) == {} and agent.skills_over == {}
     assert not (data / "skills_users" / str(uid) / "kod").exists()
-    state = json.loads((data / "skills_users" / str(uid) / "_state.json").read_text())
+    state = json.loads((data / "skills_users" / str(uid) / "_state.json").read_text(encoding="utf-8"))
     assert state == {"enabled": {}, "profiles": {}}
     with pytest.raises(ValueError, match="skill yok"):
         await svc.remove(uid, "kod")

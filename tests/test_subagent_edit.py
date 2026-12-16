@@ -20,8 +20,8 @@ def call(tool: str, **arguments):
 async def env(tmp_path, fake_llm):
     data = tmp_path / "data"
     data.mkdir()
-    (data / "config.yaml").write_text(CONFIG)
-    (data / "profile.yaml").write_text(yaml.safe_dump({"bundles": ["base"], "overrides": []}))
+    (data / "config.yaml").write_text(CONFIG, encoding="utf-8")
+    (data / "profile.yaml").write_text(yaml.safe_dump({"bundles": ["base"], "overrides": []}), encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     user = await root.services["auth"].create_user("ayse", "parola1234", "user")
     yield root, user

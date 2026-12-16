@@ -102,8 +102,8 @@ async def test_public_api_with_config_keys(app, user, fake_llm):
 
         # config'ten anahtar silinince (yeniden başlatmadan) geçersiz olur
         cfg = root.data_dir / "config.yaml"
-        text_ = cfg.read_text()
-        cfg.write_text(text_.replace("key_env: TEST_HARNESS_CI_KEY", "key_env: YOK_BOYLE_BIR_DEGISKEN"))
+        text_ = cfg.read_text(encoding="utf-8")
+        cfg.write_text(text_.replace("key_env: TEST_HARNESS_CI_KEY", "key_env: YOK_BOYLE_BIR_DEGISKEN"), encoding="utf-8")
         import os
         os.utime(cfg, (os.path.getmtime(cfg) + 5, os.path.getmtime(cfg) + 5))
         assert (await c.get("/v1/models", headers=full)).status_code == 401

@@ -32,6 +32,8 @@ export HARNESS_LLM_API_KEY='...'
 .venv/bin/python -m harness --data ./data serve    # http://127.0.0.1:8700
 ```
 
+**Windows:** use `.venv\Scripts\python` and install Git for Windows for the `bash` tool (Git Bash). There is no OS sandbox on Windows; `bash` commands are checked by the path guard only ([details, in Turkish](docs/installation.md#windowsta-çalıştırma)).
+
 To try it without a real model: `python scripts/mock_llm.py --port 8001`, then set `base_url: http://127.0.0.1:8001/v1` in the config. The server binds to `127.0.0.1` by default; read [docs/security.md](docs/security.md#ağa-açarken) before exposing it to a network. See [`config.example.yaml`](config.example.yaml) for a commented configuration.
 
 To use Claude Code as a model, add a provider with `api: claudecode` and pick `claudecode/sonnet` from the model menu:
