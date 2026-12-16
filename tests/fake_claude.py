@@ -4,8 +4,9 @@ import os
 import sys
 
 args = sys.argv[1:]
+sys.stdin.reconfigure(encoding="utf-8")       # gerçek CLI gibi: stdin her platformda UTF-8
 prompt = sys.stdin.read()
-with open(os.environ["FAKE_CLAUDE_LOG"], "a") as fh:
+with open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps({"args": args, "prompt": prompt, "cwd": os.getcwd(), "key": os.environ.get("ANTHROPIC_API_KEY")}) + "\n")
 
 

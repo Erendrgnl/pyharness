@@ -50,7 +50,7 @@ def fake_llm() -> FakeLLM:
 async def app(tmp_path: Path, fake_llm: FakeLLM):
     data = tmp_path / "data"
     data.mkdir()
-    (data / "config.yaml").write_text(CONFIG)
+    (data / "config.yaml").write_text(CONFIG, encoding="utf-8")
     root, loader = await build(data, extra_services={"llm_transport": fake_llm.transport})
     yield root, loader
     await root.dispose()

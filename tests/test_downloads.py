@@ -19,9 +19,9 @@ H = {"X-Harness": "1"}
 async def make_app(tmp_path, fake_llm, cfg=None):
     data = tmp_path / "data"
     data.mkdir()
-    (data / "config.yaml").write_text(CONFIG)
+    (data / "config.yaml").write_text(CONFIG, encoding="utf-8")
     (data / "profile.yaml").write_text(yaml.safe_dump({
-        "bundles": ["base"], "overrides": [{"id": "downloads", "config": cfg or {}}]}))
+        "bundles": ["base"], "overrides": [{"id": "downloads", "config": cfg or {}}]}), encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     return root, data
 
@@ -50,7 +50,7 @@ async def env(tmp_path, fake_llm):
 
 async def test_send_file_logs_meta_and_download_works(env, fake_llm):
     root, _, c, u, agent, ws = env
-    (ws / "rapor.csv").write_text("a,b\n1,2\n")
+    (ws / "rapor.csv").write_text("a,b\n1,2\n", encoding="utf-8")
     fake_llm.script = [call("send_file", path="rapor.csv", note="aylık rapor"), text("hazır")]
     await agent.run("raporu ver", timeout=10)
     res = next(e["data"] for e in agent.session.events if e["type"] == "tool/result")
@@ -81,21 +81,21 @@ async def test_send_file_errors(env, fake_llm):
 
 async def test_html_is_never_served_inline(env):
     root, _, c, u, agent, ws = env
-    (ws / "x.html").write_text("<script>alert(1)</script>")
+    (ws / "x.html").write_text("<script>alert(1)</script>", encoding="utf-8")
     r = await get(c, agent.id, "x.html")
     assert r.headers["content-type"] == "application/octet-stream" and r.headers["content-disposition"].startswith("attachment")
 
 
 async def test_non_ascii_filename(env):
     root, _, c, u, agent, ws = env
-    (ws / "rapör şubat.txt").write_text("v")
+    (ws / "rapör şubat.txt").write_text("v", encoding="utf-8")
     r = await get(c, agent.id, "rapör şubat.txt")
     assert r.status_code == 200 and "attachment" in r.headers["content-disposition"] and r.content == b"v"
 
 
 async def test_requires_login_and_own_session(env):
     root, _, c, u, agent, ws = env
-    (ws / "a.txt").write_text("gizli")
+    (ws / "a.txt").write_text("gizli", encoding="utf-8")
     anon = httpx.AsyncClient(transport=httpx.ASGITransport(app=root.services["http"].app), base_url="http://test")
     assert (await get(anon, agent.id, "a.txt")).status_code == 401
     m, _ = await login(root, "mehmet")
@@ -109,7 +109,7 @@ async def test_requires_login_and_own_session(env):
 async def test_cannot_escape_workspace_or_read_data_dir(env, tmp_path):
     root, data, c, u, agent, ws = env
     outside = tmp_path / "disarida.txt"
-    outside.write_text("dışarıda")
+    outside.write_text("dışarıda", encoding="utf-8")
     for bad in ("../disarida.txt", str(outside), "../../../../etc/passwd", str(data / "config.yaml"),
                 str(data / "secret.key"), "/proc/self/environ", "~/.ssh/id_rsa"):
         r = await get(c, agent.id, bad)
@@ -120,7 +120,7 @@ async def test_cannot_escape_workspace_or_read_data_dir(env, tmp_path):
 async def test_symlink_pointing_outside_is_refused(env, tmp_path):
     root, _, c, u, agent, ws = env
     outside = tmp_path / "sir.txt"
-    outside.write_text("sızdırma")
+    outside.write_text("sızdırma", encoding="utf-8")
     os.symlink(outside, ws / "kisayol.txt")                      # ajanın shell ile kurabileceği saldırı
     r = await get(c, agent.id, "kisayol.txt")
     assert r.status_code == 403 and "sızdırma" not in r.text
@@ -137,7 +137,7 @@ async def test_granted_folder_is_downloadable_only_in_that_session(env, tmp_path
     root, _, c, u, agent, ws = env
     shared = tmp_path / "paylasilan"
     shared.mkdir()
-    (shared / "r.txt").write_text("izinli")
+    (shared / "r.txt").write_text("izinli", encoding="utf-8")
     other = await root.services["agents"].create(u["id"], mode="auto")
     assert (await get(c, agent.id, str(shared / "r.txt"))).status_code == 403
     await root.services["access"].grant(agent, str(shared), False, by="test")

@@ -14,7 +14,7 @@ async def test_agent_tool_loop_writes_file(app, user, fake_llm):
     res = await agent.run("a.txt yaz", timeout=10)
     assert res["status"] == "stop"
     assert res["output"] == "Dosyayı yazdım."
-    assert (agent.workspace / "notlar" / "a.txt").read_text() == "merhaba"
+    assert (agent.workspace / "notlar" / "a.txt").read_text(encoding="utf-8") == "merhaba"
     types_ = [e["type"] for e in agent.session.events]
     assert types_ == ["turn/start", "user/message", "system/message", "assistant/message",
                       "tool/result", "assistant/message", "turn/end"]
@@ -181,7 +181,7 @@ async def test_outside_access_needs_approval(app, user, fake_llm, tmp_path):
     root, _ = app
     proje = tmp_path / "baska" / "proje"
     proje.mkdir(parents=True)
-    (proje / "main.py").write_text("print('eski')\n")
+    (proje / "main.py").write_text("print('eski')\n", encoding="utf-8")
     approvals = []
     root.events.add("approval/request", lambda p: approvals.append(p))
     approval = root.services["approval"]
@@ -208,7 +208,7 @@ async def test_outside_access_needs_approval(app, user, fake_llm, tmp_path):
     approval.answer(req["id"], user["id"], "parent")
     await agent.wait_idle(5)
     assert len(approvals) == 2
-    assert (proje / "main.py").read_text() == "print('yeni')\n" and (proje / "yeni.py").exists()
+    assert (proje / "main.py").read_text(encoding="utf-8") == "print('yeni')\n" and (proje / "yeni.py").exists()
     assert agent.grants == [{"path": str(proje), "write": True}]
     assert any(e["type"] == "access/grant" for e in agent.session.events)
     sysmsg = agent.session.last("system/message")["data"]["content"]
@@ -217,7 +217,7 @@ async def test_outside_access_needs_approval(app, user, fake_llm, tmp_path):
     # 3) sembolik bağlantıyla izinli klasörden dışarı kaçış engellenir
     gizli = tmp_path / "gizli"
     gizli.mkdir()
-    (gizli / "s.txt").write_text("sır")
+    (gizli / "s.txt").write_text("sır", encoding="utf-8")
     (proje / "kacis").symlink_to(gizli)
     fake_llm.script = [call("read_file", path=str(proje / "kacis" / "s.txt")), text("x")]
     agent.followup("kaç")
@@ -243,7 +243,7 @@ async def test_outside_access_needs_approval(app, user, fake_llm, tmp_path):
 
 async def test_noninteractive_session_cannot_reach_outside(app, user, fake_llm, tmp_path):
     root, _ = app
-    (tmp_path / "x.txt").write_text("1")
+    (tmp_path / "x.txt").write_text("1", encoding="utf-8")
     fake_llm.script = [call("read_file", path=str(tmp_path / "x.txt")), text("x")]
     agent = await root.services["agents"].create(user["id"], origin="api", mode="auto")
     await agent.run("oku", timeout=5)

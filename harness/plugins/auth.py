@@ -59,9 +59,9 @@ def verify_password(password: str, stored: str) -> bool:
 
 def load_secret(path) -> bytes:
     if path.exists():
-        return bytes.fromhex(path.read_text().strip())
+        return bytes.fromhex(path.read_text(encoding="utf-8").strip())
     key = secrets.token_bytes(32)
-    path.write_text(key.hex())
+    path.write_text(key.hex(), encoding="utf-8")
     os.chmod(path, 0o600)
     return key
 

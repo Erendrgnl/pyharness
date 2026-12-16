@@ -29,7 +29,7 @@ async def make_app(tmp_path, fake_llm, sandbox=None, grantable=None, name="data"
         cfg["sandbox"] = sandbox
     if grantable is not None:
         cfg["workspace"] = {"per_user": True, "grantable_roots": grantable}
-    (data / "config.yaml").write_text(yaml.safe_dump(cfg))
+    (data / "config.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     user = await root.services["auth"].create_user("ayse", "parola1234", "user")
     return root, user, data
@@ -39,12 +39,12 @@ async def make_app(tmp_path, fake_llm, sandbox=None, grantable=None, name="data"
 def tree(tmp_path):
     """izinli/ (alt klasörlü), baska/ (gizli), izinli-kotu/ (ada benzeyen kardeş)."""
     (tmp_path / "izinli" / "alt" / "derin").mkdir(parents=True)
-    (tmp_path / "izinli" / "alt" / "derin" / "ok.txt").write_text("izinli-icerik")
-    (tmp_path / "izinli" / "kok.txt").write_text("kok-icerik")
+    (tmp_path / "izinli" / "alt" / "derin" / "ok.txt").write_text("izinli-icerik", encoding="utf-8")
+    (tmp_path / "izinli" / "kok.txt").write_text("kok-icerik", encoding="utf-8")
     (tmp_path / "baska").mkdir()
-    (tmp_path / "baska" / "gizli.txt").write_text("GIZLI-ICERIK")
+    (tmp_path / "baska" / "gizli.txt").write_text("GIZLI-ICERIK", encoding="utf-8")
     (tmp_path / "izinli-kotu").mkdir()
-    (tmp_path / "izinli-kotu" / "x.txt").write_text("KARDES-ICERIK")
+    (tmp_path / "izinli-kotu" / "x.txt").write_text("KARDES-ICERIK", encoding="utf-8")
     return tmp_path
 
 
@@ -95,7 +95,7 @@ async def test_scheduled_task_without_paths_sees_only_its_workspace(tmp_path, fa
         sched = root.services["scheduler"]
         row = await sched.create(user["id"], name="g", prompt="oku", cron="0 9 * * *", mode="auto")
         ws = root.services["workspace"].for_user(user["id"])
-        (ws / "benim.txt").write_text("ws-icerik")
+        (ws / "benim.txt").write_text("ws-icerik", encoding="utf-8")
         fake_llm.script = [call("read_file", path="benim.txt"), call("read_file", path=str(tree / "izinli" / "kok.txt")),
                            call("request_access", path=str(tree / "izinli"), reason="deneme"), text("bitti")]
         sid = await sched.run_now(row["id"], user["id"])
@@ -198,7 +198,7 @@ async def test_profile_paths_are_standing_for_profile_sessions(tmp_path, fake_ll
         r = await run_calls(a, fake_llm, call("write_file", path=str(tree / "izinli" / "alt" / "yeni.txt"), content="y"),
                             call("write_file", path=str(tree / "baska" / "yeni.txt"), content="y"))
         assert not r[0]["is_error"] and r[1]["is_error"]
-        assert (tree / "izinli" / "alt" / "yeni.txt").read_text() == "y" and not (tree / "baska" / "yeni.txt").exists()
+        assert (tree / "izinli" / "alt" / "yeni.txt").read_text(encoding="utf-8") == "y" and not (tree / "baska" / "yeni.txt").exists()
     finally:
         await root.dispose()
 
@@ -245,7 +245,7 @@ async def test_symlinks_pointing_outside_are_invisible_to_search_tools(tmp_path,
         ws = agent.workspace
         os.symlink(tree / "baska" / "gizli.txt", ws / "dosya-baglantisi.txt")
         os.symlink(tree / "baska", ws / "klasor-baglantisi")
-        (ws / "normal.txt").write_text("GIZLI-ICERIK benzeri ama normal dosya")
+        (ws / "normal.txt").write_text("GIZLI-ICERIK benzeri ama normal dosya", encoding="utf-8")
         r = await run_calls(agent, fake_llm, call("grep", pattern="GIZLI"), call("list_dir", path="."),
                             call("find_files", pattern="**/*"), call("read_file", path="dosya-baglantisi.txt"),
                             call("read_file", path="klasor-baglantisi/gizli.txt"))
@@ -372,7 +372,7 @@ async def test_bash_is_confined_to_roots_with_seatbelt(tmp_path, fake_llm, tree)
         assert "api_key" not in r[5]["content"] and "secret" not in r[5]["content"].lower().replace("operation not permitted", "")
         assert not (tree / "izinli" / "yazildi.txt").exists() and not (tree / "baska" / "yazildi.txt").exists()
         assert "ws" in r[8]["content"] and str(ws) in r[8]["content"] and "tmp-ok" in r[8]["content"]
-        assert (ws / "ws-dosya.txt").read_text().strip() == "ws"
+        assert (ws / "ws-dosya.txt").read_text(encoding="utf-8").strip() == "ws"
         assert "127.0.0.1" in r[9]["content"] or "##" in r[9]["content"]
         assert "Operation not permitted" in r[10]["content"]                              # bağlantı kurulabilir ama içi okunamaz
         # sandbox'ın ağ engeli: yerel bir sunucuya bile bağlanamaz

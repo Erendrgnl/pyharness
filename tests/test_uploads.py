@@ -18,9 +18,9 @@ H = {"X-Harness": "1"}
 async def make_app(tmp_path, fake_llm, cfg=None):
     data = tmp_path / "data"
     data.mkdir()
-    (data / "config.yaml").write_text(CONFIG)
+    (data / "config.yaml").write_text(CONFIG, encoding="utf-8")
     (data / "profile.yaml").write_text(yaml.safe_dump({
-        "bundles": ["base"], "overrides": [{"id": "uploads", "config": cfg or {}}]}))
+        "bundles": ["base"], "overrides": [{"id": "uploads", "config": cfg or {}}]}), encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     return root, data
 
@@ -179,7 +179,7 @@ async def test_user_quota(tmp_path, fake_llm):
 async def test_plugin_off_hides_feature(tmp_path, fake_llm):
     root, data = await make_app(tmp_path, fake_llm)
     await root.dispose()
-    (data / "profile.yaml").write_text(yaml.safe_dump({"bundles": ["base"], "overrides": [{"id": "uploads", "disabled": True}]}))
+    (data / "profile.yaml").write_text(yaml.safe_dump({"bundles": ["base"], "overrides": [{"id": "uploads", "disabled": True}]}), encoding="utf-8")
     root2, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     try:
         c = await login(root2, "ayse")

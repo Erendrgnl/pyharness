@@ -21,7 +21,7 @@ async def test_serves_workspace_files_with_types(app, user):
     agent = await make_agent(root, user)
     ws = agent.workspace
     (ws / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 20)
-    (ws / "k.py").write_text("print(1)\n")
+    (ws / "k.py").write_text("print(1)\n", encoding="utf-8")
     (ws / "r.docx").write_bytes(b"PK\x03\x04")
     async with client(root) as c:
         assert (await c.get(url(agent, "a.png"), params={"p": "a.png"})).status_code == 401  # giriş yok
@@ -43,8 +43,8 @@ async def test_serves_workspace_files_with_types(app, user):
 async def test_html_and_svg_are_sandboxed(app, user):
     root, _ = app
     agent = await make_agent(root, user)
-    (agent.workspace / "s.html").write_text("<script>fetch('/api/rpc/me/get')</script>")
-    (agent.workspace / "i.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    (agent.workspace / "s.html").write_text("<script>fetch('/api/rpc/me/get')</script>", encoding="utf-8")
+    (agent.workspace / "i.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
     async with client(root) as c:
         await login(c)
         for name in ("s.html", "i.svg"):
@@ -60,12 +60,12 @@ async def test_access_rules(app, user, tmp_path):
     agent = await make_agent(root, user)
     outside = tmp_path / "dis"
     outside.mkdir()
-    (outside / "gizli.txt").write_text("x")
-    (agent.workspace / "ok.txt").write_text("ok")
+    (outside / "gizli.txt").write_text("x", encoding="utf-8")
+    (agent.workspace / "ok.txt").write_text("ok", encoding="utf-8")
     (agent.workspace / "link.txt").symlink_to(outside / "gizli.txt")
     other = await root.services["auth"].create_user("mehmet", "parola1234", "user")
     other_agent = await root.services["agents"].create(other["id"], origin="web", mode="auto")
-    (other_agent.workspace / "benim.txt").write_text("mehmetin")
+    (other_agent.workspace / "benim.txt").write_text("mehmetin", encoding="utf-8")
     async with client(root) as c:
         await login(c)
         for p in (str(outside / "gizli.txt"), "../../../../etc/passwd", "link.txt", "yok.txt", ".", "/etc/hosts",

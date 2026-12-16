@@ -67,7 +67,7 @@ async def wapp(tmp_path):
     search, jev, llm = Search(), Jev(), FakeLLM()
     data = tmp_path / "data"
     data.mkdir()
-    (data / "config.yaml").write_text(CONFIG + DM)
+    (data / "config.yaml").write_text(CONFIG + DM, encoding="utf-8")
 
     async def resolver(host: str):
         return {"private.example": ["10.0.0.5"], "mixed.example": ["93.184.216.34", "127.0.0.1"]}.get(host, ["93.184.216.34"])
@@ -130,7 +130,7 @@ async def test_no_decision_model_falls_back(tmp_path):
     search = Search()
     data = tmp_path / "data"
     data.mkdir()
-    (data / "config.yaml").write_text(CONFIG)                          # karar modeli yok
+    (data / "config.yaml").write_text(CONFIG, encoding="utf-8")                          # karar modeli yok
     root, _ = await build(data, extra_services={"llm_transport": FakeLLM().transport, "web_search_backend": search})
     try:
         out = await root.services["web_search"].search("antalya")

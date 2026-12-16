@@ -18,10 +18,10 @@ def env(tmp_path):
     base = tmp_path.resolve()
     for d in ("ws/sub", "izinli/alt", "baska", "ro"):
         (base / d).mkdir(parents=True)
-    (base / "ws" / "a.txt").write_text("ok")
-    (base / "izinli" / "alt" / "b.txt").write_text("ok")
-    (base / "baska" / "g.txt").write_text("GIZLI")
-    (base / "ro" / "x.txt").write_text("ok")
+    (base / "ws" / "a.txt").write_text("ok", encoding="utf-8")
+    (base / "izinli" / "alt" / "b.txt").write_text("ok", encoding="utf-8")
+    (base / "baska" / "g.txt").write_text("GIZLI", encoding="utf-8")
+    (base / "ro" / "x.txt").write_text("ok", encoding="utf-8")
     os.symlink(base / "baska", base / "ws" / "kisayol")
     roots = [(str(base / "ws"), True), (str(base / "izinli"), True), (str(base / "ro"), False)]
 
@@ -104,7 +104,7 @@ def test_extra_read_paths_are_readable_but_not_writable(env, tmp_path):
     base, guard, ws = env
     extra = tmp_path / "araclar"
     extra.mkdir()
-    (extra / "python").write_text("x")
+    (extra / "python").write_text("x", encoding="utf-8")
     g = Guard(guard.allowed, extra_read=[str(extra)], home=None)
     g.check(f"{extra}/python --version", ws)
     with pytest.raises(GuardError, match="yazma"):
@@ -124,7 +124,7 @@ async def make_app(tmp_path, fake_llm, sandbox):
     cfg = yaml.safe_load(CONFIG)
     cfg["agent"]["max_steps"] = 30
     cfg["sandbox"] = sandbox
-    (data / "config.yaml").write_text(yaml.safe_dump(cfg))
+    (data / "config.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     user = await root.services["auth"].create_user("ayse", "parola1234", "user")
     return root, user
@@ -136,7 +136,7 @@ def results(agent):
 
 async def test_bash_tool_guard_for_unattended_and_interactive_agents(tmp_path, fake_llm):
     (tmp_path / "disarida").mkdir()
-    (tmp_path / "disarida" / "g.txt").write_text("GIZLI-ICERIK")
+    (tmp_path / "disarida" / "g.txt").write_text("GIZLI-ICERIK", encoding="utf-8")
     root, user = await make_app(tmp_path / "a", fake_llm, {"mode": "none"})
     try:
         assert root.services["shell"].sandbox.confined is False and root.settings.sandbox.path_guard is True
@@ -162,7 +162,7 @@ async def test_bash_tool_guard_for_unattended_and_interactive_agents(tmp_path, f
 
 async def test_bash_tool_guard_honours_task_and_profile_paths(tmp_path, fake_llm):
     (tmp_path / "proje" / "alt").mkdir(parents=True)
-    (tmp_path / "proje" / "alt" / "veri.txt").write_text("proje-icerik")
+    (tmp_path / "proje" / "alt" / "veri.txt").write_text("proje-icerik", encoding="utf-8")
     (tmp_path / "baska").mkdir()
     root, user = await make_app(tmp_path / "a", fake_llm, {"mode": "none"})
     try:
@@ -188,7 +188,7 @@ async def test_bash_tool_guard_honours_task_and_profile_paths(tmp_path, fake_llm
 
 async def test_guard_can_be_turned_off_and_is_skipped_when_sandboxed(tmp_path, fake_llm):
     (tmp_path / "d").mkdir()
-    (tmp_path / "d" / "g.txt").write_text("DIS-ICERIK")
+    (tmp_path / "d" / "g.txt").write_text("DIS-ICERIK", encoding="utf-8")
     root, user = await make_app(tmp_path / "a", fake_llm, {"mode": "none", "path_guard": False})
     try:
         agent = await root.services["agents"].create(user["id"], origin="web", mode="auto")       # etkileşimli: kısıtsız çalışır

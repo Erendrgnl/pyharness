@@ -125,7 +125,7 @@ async def test_full_flow_login_then_connect(env):
     # belirteç yalnızca kullanıcı dosyasında (0600); arayüze giden tanımda yok
     f = data / "mcp_users" / f"{uid}.json"
     assert stat.S_IMODE(f.stat().st_mode) == 0o600
-    assert json.loads(f.read_text())["oauth"]["hf"]["tokens"]["access_token"] == "AT2"
+    assert json.loads(f.read_text(encoding="utf-8"))["oauth"]["hf"]["tokens"]["access_token"] == "AT2"
     assert "AT2" not in json.dumps(svc.list_servers(uid))
 
 

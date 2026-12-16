@@ -29,9 +29,9 @@ def stdio(sid="fake", **extra):
 async def make_app(tmp_path, fake_llm, mcp_config=None, extra_services=None):
     data = tmp_path / "data"
     data.mkdir()
-    (data / "config.yaml").write_text(CONFIG)
+    (data / "config.yaml").write_text(CONFIG, encoding="utf-8")
     (data / "profile.yaml").write_text(yaml.safe_dump({
-        "bundles": ["base"], "overrides": [{"id": "mcp", "config": mcp_config or {}}]}))
+        "bundles": ["base"], "overrides": [{"id": "mcp", "config": mcp_config or {}}]}), encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": fake_llm.transport, **(extra_services or {})})
     return root, data
 
@@ -80,7 +80,7 @@ async def test_user_file_permissions_and_secret_masking(env):
     svc = root.services["mcp"]
     await svc.save_server(user["id"], stdio(env={"TOKEN": "gizli-123"}))
     path = data / "mcp_users" / f"{user['id']}.json"
-    assert json.loads(path.read_text())["servers"]["fake"]["env"] == {"TOKEN": "gizli-123"}
+    assert json.loads(path.read_text(encoding="utf-8"))["servers"]["fake"]["env"] == {"TOKEN": "gizli-123"}
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
     listed = svc.list_servers(user["id"])[0]

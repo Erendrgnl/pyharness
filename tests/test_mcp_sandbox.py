@@ -25,8 +25,8 @@ async def make_app(tmp_path, fake_llm, sandbox=None, mcp=None):
     cfg = yaml.safe_load(CONFIG)
     if sandbox is not None:
         cfg["sandbox"] = sandbox
-    (data / "config.yaml").write_text(yaml.safe_dump(cfg))
-    (data / "profile.yaml").write_text(yaml.safe_dump({"bundles": ["base"], "overrides": [{"id": "mcp", "config": mcp or {}}]}))
+    (data / "config.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    (data / "profile.yaml").write_text(yaml.safe_dump({"bundles": ["base"], "overrides": [{"id": "mcp", "config": mcp or {}}]}), encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": fake_llm.transport})
     user = await root.services["auth"].create_user("ayse", "parola1234", "user")
     return root, user, data
@@ -54,10 +54,10 @@ async def tool(runner, name, **args):
 @pytest.fixture
 def tree(tmp_path):
     (tmp_path / "izinli" / "alt").mkdir(parents=True)
-    (tmp_path / "izinli" / "alt" / "ok.txt").write_text("izinli-icerik")
+    (tmp_path / "izinli" / "alt" / "ok.txt").write_text("izinli-icerik", encoding="utf-8")
     (tmp_path / "yazilabilir").mkdir()
     (tmp_path / "baska").mkdir()
-    (tmp_path / "baska" / "gizli.txt").write_text("GIZLI-ICERIK")
+    (tmp_path / "baska" / "gizli.txt").write_text("GIZLI-ICERIK", encoding="utf-8")
     return tmp_path
 
 
@@ -131,7 +131,7 @@ async def test_stdio_server_only_sees_workspace_and_its_own_paths(tmp_path, fake
         assert "GIZLI-ICERIK" not in "".join(denied) and "api_key" not in "".join(denied)
         assert not (tree / "izinli" / "x.txt").exists() and not (tree / "baska" / "x.txt").exists()
         assert await tool(runner, "write", path=str(tree / "yazilabilir" / "y.txt"), text="y") == "yazildi"
-        assert (tree / "yazilabilir" / "y.txt").read_text() == "y"
+        assert (tree / "yazilabilir" / "y.txt").read_text(encoding="utf-8") == "y"
         assert await tool(runner, "write", path=str(ws / "calisma.txt"), text="w") == "yazildi"      # çalışma dizini yazılabilir
     finally:
         await root.dispose()

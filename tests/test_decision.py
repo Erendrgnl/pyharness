@@ -52,7 +52,7 @@ async def dapp(tmp_path):
     jev, llm = FakeJev(), FakeLLM()
     data = tmp_path / "data"
     data.mkdir()
-    (data / "config.yaml").write_text(CONFIG + DM)
+    (data / "config.yaml").write_text(CONFIG + DM, encoding="utf-8")
     root, _ = await build(data, extra_services={"llm_transport": llm.transport, "decide_transport": jev.transport})
     yield root, jev, llm
     await root.dispose()
@@ -167,9 +167,9 @@ async def test_admin_rpc_persist_and_secrets(dapp):
         j = st["models"][0]
         assert j["key_hint"] == "…abcd" and j["default"] and "sk-test" not in json.dumps(st)
         r = await post("decision_save", id="jev", protocol="systemone", base_url="https://api.test/v1", model="jev-2")        # anahtar korunur
-        assert r.json()["ok"] and yaml.safe_load(cfg.read_text())["decision_models"][0]["api_key"] == "sk-test-1234abcd"
+        assert r.json()["ok"] and yaml.safe_load(cfg.read_text(encoding="utf-8"))["decision_models"][0]["api_key"] == "sk-test-1234abcd"
         assert stat.S_IMODE(os.stat(cfg).st_mode) == 0o600
-        data = yaml.safe_load(cfg.read_text())
+        data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
         assert data["llm"]["default"] == "fake/m1" and data["scheduler"]["timezone"] == "Europe/Istanbul"   # diğer bölümler sağlam
         r = await post("decision_save", id="yeni", protocol="decisions", base_url="https://oa.test/v1", api_key="k-9999-aaaa", is_new=True)
         assert {m["id"] for m in r.json()["result"]["models"]} == {"jev", "yeni"}
@@ -179,14 +179,14 @@ async def test_admin_rpc_persist_and_secrets(dapp):
         assert (await post("decision_set_default", id="yeni")).json()["result"]["default"] == "yeni"
         r = await post("decision_delete", id="yeni")                           # varsayılan silinince kalan etkin modele düşer
         assert r.json()["result"]["default"] == "jev"
-        data = yaml.safe_load(cfg.read_text())
+        data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
         assert [m["id"] for m in data["decision_models"]] == ["jev"] and data["decision_default"] == "jev"
         jev.answers = {"duygu": {"type": "choice", "choice": "olumsuz", "probabilities": {"olumlu": 0.02, "olumsuz": 0.95, "notr": 0.03}, "confidence": 0.93}}
         r = (await post("decision_test", id="jev")).json()["result"]
         assert r["ok"] and r["calibrated"]
         # son model silinince bölümler dosyadan kalkar
         await post("decision_delete", id="jev")
-        data = yaml.safe_load(cfg.read_text())
+        data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
         assert "decision_models" not in data and "decision_default" not in data and data["llm"]
 
 
