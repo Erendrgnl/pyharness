@@ -10,16 +10,23 @@ Her tur için ``claude -p --output-format stream-json`` çalıştırılır; Clau
   gereken işlemler ``--permission-prompt-tool`` ile bu eklentinin MCP köprüsüne (``/mcp/claudecode/<jeton>``) gelir ve
   web arayüzünde onay kartı olarak çıkar.
 
+Sistem talimatı: oturumlu turlarda Claude Code'un kendi sistem prompt'unun sonuna kısa bir PyHarness ortam notu ve (varsa)
+alt ajan profilinin talimatı eklenir (``--append-system-prompt-file``); oturumsuz düz çağrılarda (özetleme vb.) isteğin
+sistem mesajı Claude Code'un sistem prompt'unun yerine geçer (``--system-prompt-file``). Metin geçici bir dosyayla
+verilir: Windows'ta ``claude.cmd`` üzerinden çok satırlı/tırnaklı argüman güvenle geçmez.
+
 Harness araçları (``web_search``, ``decide``, harness MCP sunucuları, skill'ler) Claude Code'a verilmez; yol koruması
 (``path_guard``) ve harness sandbox'ı Claude Code'un kendi araçlarını kapsamaz (bkz. docs/security.md).
 """
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
 import secrets
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
@@ -79,6 +86,28 @@ def pending_prompt(messages: list[dict[str, Any]]) -> str:
     return "\n\n".join(t for t in reversed(out) if t).strip()
 
 
+ENV_NOTE = (
+    "# Ortam: PyHarness\n"
+    "- PyHarness web sohbetinde, kullanıcının çalışma dizininde çalışıyorsun; yanıtların Markdown olarak gösterilir "
+    "(tablo, sözdizimi renkli kod, ```mermaid``` diyagramları).\n"
+    "- Çalışma dizinindeki görsel/videoları `![açıklama](göreli/yol.png)` ile sohbette satır içinde gösterebilirsin "
+    "(video için de aynı söz dizimi oynatıcı açar).\n"
+    "- PyHarness'in kendi araçları (present_file, send_file, web_search, harness MCP sunucuları, skill'ler) sende yok; "
+    "yalnızca kendi Claude Code araçlarını kullan."
+)
+
+
+def system_text(messages: list[dict[str, Any]], agent: Any) -> str:
+    """Claude Code'a verilecek sistem metni (bkz. modül açıklaması)."""
+    if agent is None:
+        return "\n\n".join(_text_of(m.get("content")) for m in messages if m.get("role") == "system").strip()
+    parts = [ENV_NOTE]
+    prof = getattr(agent, "profile", None)
+    if prof and prof.get("instructions"):
+        parts.insert(0, f"# Rolün: {prof['name']}\n{prof['instructions']}")
+    return "\n\n".join(parts)
+
+
 def claude_session_id(harness_session: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"pyharness-session:{harness_session}"))
 
@@ -93,7 +122,8 @@ class ClaudeCodeAdapter:
         return None
 
     # --- komut satırı
-    def _argv(self, body: dict[str, Any], agent: Any, session_flag: list[str] | None, token: str | None) -> list[str]:
+    def _argv(self, body: dict[str, Any], agent: Any, session_flag: list[str] | None, token: str | None,
+              system_file: str | None = None) -> list[str]:
         p = self.provider
         cmd = [resolve_command(p.cli_command), "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
         model = body.get("model")
@@ -106,8 +136,12 @@ class ClaudeCodeAdapter:
             cmd.append("--restricted")
         if agent is None or session_flag is None:         # oturumsuz düz çağrı (özetleme, bağlantı testi): araç yok
             cmd += ["--no-session-persistence", "--tools", ""]
+            if system_file:
+                cmd += ["--system-prompt-file", system_file]
         else:
             cmd += session_flag
+            if system_file:
+                cmd += ["--append-system-prompt-file", system_file]
             mode = agent.mode
             if mode == "read-only":
                 cmd += ["--permission-mode", "dontAsk", "--tools", READ_ONLY_TOOLS, "--allowedTools", READ_ONLY_TOOLS]
@@ -150,24 +184,28 @@ class ClaudeCodeAdapter:
         token = secrets.token_urlsafe(24) if agent is not None else None
         if token:
             _RUNS[token] = agent
+        system_file = _write_temp(system_text(messages, agent))
         try:
             if agent is None:
-                return await self._run_once(body, prompt, None, None, None, push)
+                return await self._run_once(body, prompt, None, None, None, push, system_file)
             sid = claude_session_id(agent.id)
             resumed = any(m.get("role") == "assistant" for m in messages)
             flags = [["--resume", sid], ["--session-id", sid]]
             first, second = (flags[0], flags[1]) if resumed else (flags[1], flags[0])
             try:
-                return await self._run_once(body, prompt, agent, first, token, push)
+                return await self._run_once(body, prompt, agent, first, token, push, system_file)
             except _SessionMismatch:
                 # tahmin yanlıştı (oturum var/yok): diğer bayrakla bir kez daha dene
-                return await self._run_once(body, prompt, agent, second, token, push)
+                return await self._run_once(body, prompt, agent, second, token, push, system_file)
         finally:
             if token:
                 _RUNS.pop(token, None)
+            if system_file:
+                with contextlib.suppress(OSError):
+                    os.unlink(system_file)
 
-    async def _run_once(self, body, prompt, agent, session_flag, token, push) -> LLMResult:
-        cmd = self._argv(body, agent, session_flag, token)
+    async def _run_once(self, body, prompt, agent, session_flag, token, push, system_file=None) -> LLMResult:
+        cmd = self._argv(body, agent, session_flag, token, system_file)
         cwd = str(agent.workspace) if agent is not None else None
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -233,6 +271,15 @@ class ClaudeCodeAdapter:
                      "cost_usd": state.final.get("total_cost_usd"), "num_turns": state.final.get("num_turns"),
                      "claude_session_id": state.final.get("session_id")}
         return res
+
+
+def _write_temp(text: str) -> str | None:
+    if not text:
+        return None
+    fd, path = tempfile.mkstemp(prefix="pyharness-cc-", suffix=".md")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    return path
 
 
 class _SessionMismatch(Exception):

@@ -784,7 +784,8 @@ class ChatPage {
       h('button', { class: 'btn small', title: 'Oturumu sil', onclick: () => this.remove() }, 'Sil'));
     this.ta = h('textarea', { rows: 1, placeholder: 'Mesaj yaz… (ajan çalışırken yazdıkların sıradaki adıma eklenir)' });
     this.ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.send(); } });
-    this.ta.addEventListener('input', () => { this.ta.style.height = 'auto'; this.ta.style.height = Math.min(this.ta.scrollHeight, 240) + 'px'; });
+    this.ta.addEventListener('input', () => { this.ta.style.height = 'auto'; this.ta.style.height = Math.min(this.ta.scrollHeight, 240) + 'px'; saveDraft(this.sid, this.ta.value); });
+    this.ta.value = loadDraft(this.sid);   // gönderilmemiş taslak (sohbet/sayfa değiştirince kaybolmasın)
     this.approvalsEl = h('div');
     const attach = S.me.features.uploads ? this.attachControls() : null;
     const composer = h('div', { class: 'composer' }, this.approvalsEl,
@@ -798,6 +799,7 @@ class ChatPage {
     this.sideEl = h('div', { class: 'side hidden' }, handle, this.sideTabsEl, this.sideBody);
     this.sideEl.style.width = `${this.side.width}px`;
     $('#main').replaceChildren(h('div', { class: 'chat-layout' }, mainCol, this.sideEl));
+    if (this.ta.value) this.ta.dispatchEvent(new Event('input'));   // geri yüklenen taslağa göre yükseklik
   }
 
   onMeta(m) {
@@ -885,6 +887,7 @@ class ChatPage {
     if (!text) return;
     this.ta.value = '';
     this.ta.style.height = 'auto';
+    saveDraft(this.sid, '');
     await call(() => rpc('sessions', 'send', { session_id: this.sid, content: text }));
   }
 
@@ -979,6 +982,10 @@ class ChatPage {
 function shortTitle(t) { const s = String(t || 'alt ajan'); return s.length > 28 ? s.slice(0, 27) + '…' : s; }
 function localGet(k) { try { return localStorage.getItem('ph.' + k); } catch { return null; } }
 function localSet(k, v) { try { localStorage.setItem('ph.' + k, String(v)); } catch { /* yok */ } }
+function localDel(k) { try { localStorage.removeItem('ph.' + k); } catch { /* yok */ } }
+// mesaj kutusu taslağı oturum başına saklanır; boşsa silinir
+function loadDraft(sid) { return localGet('draft.' + sid) || ''; }
+function saveDraft(sid, text) { if (text.trim()) localSet('draft.' + sid, text); else localDel('draft.' + sid); }
 
 async function openChat(sid) {
   if (S.page?.sid === sid) return;
@@ -1605,7 +1612,7 @@ async function editSubagent(a, allTools, prefill = {}) {
   const res = await dialog(a ? `Alt ajanı düzenle: ${a.name}` : 'Alt ajan ekle', [
     { name: 'name', label: 'Ad (küçük harf, rakam, - _)', value: v.name || '', required: true, placeholder: 'kod-inceleyici' },
     { name: 'description', label: 'Ne zaman kullanılır (ana ajan bunu görür)', value: v.description || '', required: true },
-    { name: 'instructions', label: 'Talimatlar (alt ajanın sistem prompt\'u)', type: 'textarea', rows: 7, value: v.instructions || '' },
+    { name: 'instructions', label: 'Talimatlar (alt ajanın sistem prompt\'u; claudecode/* modellerinde Claude Code\'un sistem prompt\'una eklenir)', type: 'textarea', rows: 7, value: v.instructions || '' },
     { name: 'model', label: 'Model', type: 'select', value: v.model || '', options: [['', 'Ebeveynin modeli'], ...S.me.models.map((m) => [m.ref, m.ref])] },
     { name: 'read_paths', label: 'Okuyabileceği klasörler (her satıra bir yol, altları dahil)', type: 'textarea', rows: 2, value: pathLines(v.paths, false) },
     { name: 'write_paths', label: 'Yazabileceği klasörler (okuma dahil, altları dahil)', type: 'textarea', rows: 2, value: pathLines(v.paths, true) },

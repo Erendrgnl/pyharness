@@ -495,6 +495,7 @@ class Projects:
                                                      profile=t["agent"], model=(prof or {}).get("model") or rt.orch.model)
                 self.ctx.subagents._inherit(child, rt.orch)
                 # orkestratörün kısıtlı araç listesi görevlere geçmez: profil araçları ya da tüm araçlar
+                child.inherit_tool_limit = False
                 child.allowed_tools = set(prof["tools"]) if prof and prof["tools"] is not None else None
                 child.denied_tools = set(PROJECT_TOOLS)
                 if child.depth >= self.ctx.settings.agent.max_subagent_depth:

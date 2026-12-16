@@ -15,6 +15,14 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) ilkelerine ya
 ### Düzeltildi
 - `write_file`/`edit_file` Windows'ta satır sonlarını CRLF'ye çevirmez.
 - `/Users/ornek`'e dayanan dört pathguard testi macOS dışında başarısızdı.
+- Alt ajan profili güncellendiğinde açık oturumlar eski talimat, araç listesi ve klasör izinleriyle çalışmayı
+  sürdürüyordu; artık profil kaydedilince/silinince bellekteki oturumlar hemen güncellenir (model yalnızca yeni
+  oturumlarda değişir; silinen profilin açık oturumları son hâlini korur).
+- Claude Code sağlayıcısı sistem talimatını hiç iletmiyordu: profil talimatı ve kısa bir PyHarness ortam notu artık
+  `--append-system-prompt-file` ile eklenir; oturumsuz çağrılarda (bağlam özeti) sistem mesajı `--system-prompt-file`
+  ile verilir.
+- Mesaj kutusuna yazılıp gönderilmemiş metin sohbet/sayfa değiştirince kayboluyordu; artık oturum başına taslak
+  olarak tarayıcıda saklanır ve gönderilince silinir.
 
 ## [1.0.0] — 2026-12-16
 
