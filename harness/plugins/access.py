@@ -17,18 +17,22 @@ Kurallar:
 """
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
 
+from harness.compat import IS_WINDOWS
 from harness.plugins.tools import ToolExecution, add_tool, tool
 
 name = "access"
 inject = ("workspace", "approval", "sessions", "tools", "system_prompt")
 
 SYSTEM_DIRS = [Path("/proc"), Path("/sys"), Path("/dev")]
+if IS_WINDOWS:
+    SYSTEM_DIRS.append(Path(os.environ.get("SystemRoot", r"C:\Windows")))
 
 
 class AccessDenied(PermissionError):
@@ -118,7 +122,7 @@ class AccessService:
         return self._grant_error(agent.session.owner_id, p)
 
     def _grant_error(self, uid: int, p: Path) -> str | None:
-        if p == Path("/"):
+        if p.parent == p:                              # "/" (Windows'ta sürücü kökü, ör. C:\)
             return "kök dizine (/) izin verilemez"
         reason = self._protected(uid, p)
         if reason:

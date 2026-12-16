@@ -157,7 +157,7 @@ async def write_file(ex: ToolExecution, args: WriteArgs) -> str:
 
     def go() -> None:
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(args.content, encoding="utf-8")
+        p.write_text(args.content, encoding="utf-8", newline="\n")     # Windows'ta da LF (CRLF'ye çevirme)
 
     await asyncio.to_thread(go)
     return f"{_show(ex, p)} yazıldı ({len(args.content)} karakter)."
@@ -180,7 +180,7 @@ async def edit_file(ex: ToolExecution, args: EditArgs) -> str:
     if count > 1 and not args.replace_all:
         raise ValueError(f"old_text {count} kez geçiyor; daha fazla bağlam verin ya da replace_all=true kullanın")
     new = text.replace(args.old_text, args.new_text) if args.replace_all else text.replace(args.old_text, args.new_text, 1)
-    await asyncio.to_thread(p.write_text, new, encoding="utf-8")
+    await asyncio.to_thread(p.write_text, new, encoding="utf-8", newline="\n")
     return f"{_show(ex, p)} güncellendi ({count if args.replace_all else 1} değişiklik)."
 
 

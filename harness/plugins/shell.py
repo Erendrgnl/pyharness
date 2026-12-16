@@ -18,10 +18,11 @@ import contextlib
 import logging
 import os
 import shutil
-import signal
 import sys
 from pathlib import Path
 from typing import Any
+
+from harness.compat import BASH_MISSING, find_bash, kill_tree, new_group_kwargs
 
 name = "shell"
 inject = ()
@@ -152,7 +153,10 @@ class Shell:
 
     async def run(self, command: str, cwd: Path, *, timeout: float = 120.0,
                   binds: list[tuple[str, bool]] | None = None) -> dict[str, Any]:
-        argv = self.sandbox.wrap(["/bin/bash", "-c", command], cwd, binds)
+        bash = find_bash()
+        if bash is None:                               # yalnızca Windows'ta olabilir (Git Bash yok)
+            return {"exit_code": 127, "output": BASH_MISSING, "timed_out": False}
+        argv = self.sandbox.wrap([bash, "-c", command], cwd, binds)
         extra: dict[str, str] = {}
         if self.sandbox.confined:                      # ev dizini ve geçici dizin, izinli çalışma dizinine alınır
             home = Path(binds[0][0] if binds else cwd)
@@ -162,7 +166,7 @@ class Shell:
         proc = await asyncio.create_subprocess_exec(
             *argv, cwd=str(cwd), env=safe_env(self.ctx.settings, extra),
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT, start_new_session=True,
+            stderr=asyncio.subprocess.STDOUT, **new_group_kwargs(),
         )
         chunks: list[bytes] = []
         size = 0
@@ -200,8 +204,7 @@ class Shell:
 
 
 def _kill_group(proc: asyncio.subprocess.Process) -> None:
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(proc.pid, signal.SIGKILL)
+    kill_tree(proc)
 
 
 async def apply(ctx, config) -> None:

@@ -20,6 +20,8 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel, Field, model_validator
 
+from harness.compat import IS_WINDOWS, kill_tree, resolve_command
+
 log = logging.getLogger("harness.mcp")
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -164,7 +166,7 @@ class StdioClient(Client):
         self._tasks: list[asyncio.Task] = []
 
     async def start(self) -> None:
-        argv = [self.cfg.command, *self.cfg.args]
+        argv = [resolve_command(self.cfg.command), *self.cfg.args]
         if self._wrap is not None:
             argv = self._wrap(argv)
         self._proc = await asyncio.create_subprocess_exec(
@@ -261,6 +263,8 @@ class StdioClient(Client):
             try:
                 await asyncio.wait_for(proc.wait(), 3)
             except asyncio.TimeoutError:
+                if IS_WINDOWS:
+                    kill_tree(proc)        # npx.cmd → node: terminate yalnızca kabuğu kapatır
                 with contextlib.suppress(ProcessLookupError):
                     proc.terminate()
                 try:

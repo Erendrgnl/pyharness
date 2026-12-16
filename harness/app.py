@@ -4,10 +4,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import signal
 import sys
 from pathlib import Path
 
+from harness.compat import install_stop_handlers, restart_process
 from harness.core.context import Root
 from harness.core.loader import Loader, Profile
 from harness.http import HttpHost
@@ -72,8 +72,7 @@ async def serve(data_dir: Path, patches: list[Path] | None = None) -> None:
     server.install_signal_handlers = lambda: None  # sinyalleri biz yönetiyoruz
 
     loop = asyncio.get_running_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, stop.set)
+    install_stop_handlers(loop, stop.set)
 
     serve_task = asyncio.create_task(server.serve())
     log.info("PyHarness http://%s:%s adresinde", settings.server.host, settings.server.port)
@@ -84,4 +83,4 @@ async def serve(data_dir: Path, patches: list[Path] | None = None) -> None:
     await root.dispose()
     if restart_flag["value"]:
         log.info(_("yeniden başlatılıyor"))
-        os.execv(sys.executable, [sys.executable, "-m", "harness", *sys.argv[1:]])
+        restart_process(sys.argv[1:])
