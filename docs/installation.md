@@ -66,6 +66,42 @@ sudo cp deploy/pyharness.service /etc/systemd/system/ && sudo systemctl daemon-r
 journalctl -u pyharness -f
 ```
 
+## Windows'ta çalıştırma
+
+PyHarness Windows 10/11'de de çalışır. Gerekenler:
+
+- **Python 3.12+** (`winget install -e --id Python.Python.3.12`)
+- **Git for Windows** (`winget install -e --id Git.Git`): `bash` aracı Git Bash ile çalışır. `C:\Windows\System32\bash.exe`
+  WSL başlatıcısıdır ve kullanılmaz. Git başka bir klasördeyse `HARNESS_BASH` ortam değişkenine `bash.exe`'nin tam yolunu verin.
+  Git Bash yoksa sunucu yine çalışır, yalnızca `bash` aracı açık bir hata döndürür.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt
+
+# 1) Veri dizini + ilk yönetici
+.\.venv\Scripts\python -m harness --data C:\pyharness-data init
+
+# 2) config.yaml'ı düzenleyin (yukarıdaki gibi), anahtarı verip başlatın
+$env:HARNESS_LLM_API_KEY = '...'
+.\.venv\Scripts\python -m harness --data C:\pyharness-data serve
+```
+
+Windows'a özgü notlar:
+
+- **Sandbox yok.** `bwrap`/`sandbox-exec`'in Windows karşılığı olmadığından `sandbox.mode: auto` Windows'ta `none` olur.
+  `bash` komutları yalnızca yol korumasıyla (`path_guard`) denetlenir. Bu koruma `C:\…`, `C:/…`, `/c/…` ve UNC yollarını
+  tanır; `cmd`, `powershell` ve `wsl` gibi iç içe kabukları reddeder. Ancak bir güvenlik sınırı değildir (bkz.
+  [İzinler](permissions.md)). Gözetimsiz ajanlar için gerçek bir sınır gerekiyorsa PyHarness'ı WSL2 içinde `bwrap` ile çalıştırın.
+- **Dosya izinleri.** `chmod 600/700` Windows'ta etkisizdir. Veri dizinini yalnızca hizmet hesabının okuyabileceği bir yere
+  koyun, ör. `icacls C:\pyharness-data /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F"`.
+- **Claude Code / MCP.** `claude`, `npx` gibi `.cmd` komutları PATH'te kendiliğinden bulunur.
+- **Kalıcı çalıştırma.** systemd yerine [NSSM](https://nssm.cc/) ya da Görev Zamanlayıcı kullanılabilir, ör.
+  `nssm install PyHarness C:\pyharness\.venv\Scripts\python.exe -m harness --data C:\pyharness-data serve`.
+  Durdurma için Ctrl+C / Ctrl+Break desteklenir.
+- **Sembolik bağlantılar.** Testlerin bir kısmı sembolik bağlantı kurar. Geliştirici Modu kapalıysa klasör bağlantıları
+  junction ile kurulur, dosya bağlantısı isteyen birkaç test atlanır.
+
 ## Güncelleme
 
 1. Yeni sürümü aynı sanal ortama kurun (`pip install -U .` ya da wheelhouse ile `--no-index --find-links`).

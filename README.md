@@ -39,6 +39,7 @@ export HARNESS_LLM_API_KEY='...'
 ```
 
 Gerçek bir model olmadan denemek için: `python scripts/mock_llm.py --port 8001` ve config'te `base_url: http://127.0.0.1:8001/v1`.
+**Windows:** `.venv\Scripts\python` kullanın ve `bash` aracı için Git for Windows kurun; OS sandbox yoktur ([ayrıntı](docs/installation.md#windowsta-çalıştırma)).
 Sunucu varsayılan olarak yalnızca `127.0.0.1`'e bağlanır; ağa açmadan önce [Güvenlik](docs/security.md#ağa-açarken) sayfasını okuyun.
 
 Claude Code'u model olarak kullanmak için config'e şunu ekleyin ve menüden `claudecode/sonnet` seçin ([ayrıntı](docs/claude-code.md)):
