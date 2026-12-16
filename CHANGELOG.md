@@ -23,6 +23,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) ilkelerine ya
   ile verilir.
 - Mesaj kutusuna yazılıp gönderilmemiş metin sohbet/sayfa değiştirince kayboluyordu; artık oturum başına taslak
   olarak tarayıcıda saklanır ve gönderilince silinir.
+- Alt ajanlar sayfasındaki **Sohbet aç** genel karşılama ekranını (model seçicili ana sayfa) açıyor, hangi ajanla
+  konuşulduğu görünmüyordu ve sohbet profilin modeli yerine varsayılan modelle başlıyordu. Artık karşılama ekranı alt
+  ajanın adını ve açıklamasını gösterir, oturum profilde tanımlı modelle açılır.
 
 ## [1.0.0] — 2026-12-16
 

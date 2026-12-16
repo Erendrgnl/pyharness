@@ -935,5 +935,6 @@ export default {
 "http: adres": "http: address",
 "eksik: ": "missing: ",
 "puan {1}": "score {1}",
-"yerel": "local"
+"yerel": "local",
+"Bu sohbet alt ajanın talimatları, araçları ve klasör izinleriyle çalışır.": "This chat runs with the subagent's instructions, tools and folder access."
 };
