@@ -1,0 +1,110 @@
+# Varsayılan bundle. Satır sırası yükleme sırasını belirlemez; eklentiler
+# inject ettikleri servisler hazır olunca başlar. Profilin overrides listesi ve
+# --patch dosyaları bu satırları id ile değiştirebilir.
+- insert:
+    # --- çekirdek (korunur) -------------------------------------------------
+    - id: db
+      plugin: harness.plugins.db
+      protected: true
+      description: SQLite veritabanı
+    - id: auth
+      plugin: harness.plugins.auth
+      protected: true
+      description: Kullanıcılar, çerez oturumları, API anahtarları
+    - id: sessions
+      plugin: harness.plugins.sessions
+      protected: true
+      description: Append-only oturum günlüğü
+    - id: llm
+      plugin: harness.plugins.llm
+      protected: true
+      description: OpenAI uyumlu model istemcisi
+    - id: tools
+      plugin: harness.plugins.tools
+      protected: true
+      description: Araç kaydı ve yürütme pipeline'ı
+    - id: system_prompt
+      plugin: harness.plugins.system_prompt
+      protected: true
+      description: Sistem prompt bölümleri
+    - id: workspace
+      plugin: harness.plugins.workspace
+      protected: true
+      description: Kullanıcı çalışma dizinleri
+    - id: agents
+      plugin: harness.plugins.agents
+      protected: true
+      description: Ajan döngüsü
+    - id: approval
+      plugin: harness.plugins.approval
+      protected: true
+      description: İzin modları ve kullanıcı onayı
+    - id: shell
+      plugin: harness.plugins.shell
+      protected: true
+      description: Komut çalıştırma ve sandbox
+    - id: access
+      plugin: harness.plugins.access
+      protected: true
+      description: Çalışma dizini dışındaki yollara oturum bazında onaylı erişim
+
+    # --- web (korunur) -------------------------------------------------------
+    - id: gateway
+      plugin: harness.plugins.gateway
+      protected: true
+      description: RPC ve WebSocket
+    - id: web_ui
+      plugin: harness.plugins.web_ui
+      protected: true
+      description: Web arayüzü
+    - id: plugin_manager
+      plugin: harness.plugins.plugin_manager
+      protected: true
+      description: Eklenti yönetimi ve harness_inspect aracı
+
+    # --- açılıp kapatılabilir özellikler -----------------------------------
+    - id: claudecode
+      plugin: harness.plugins.claudecode
+      description: Claude Code sağlayıcısı (api claudecode) için onay köprüsü ve skill
+    - id: public_api
+      plugin: harness.plugins.public_api
+      description: Dış sistemler için /v1 API (API anahtarıyla)
+    - id: tool_fs
+      plugin: harness.plugins.tool_fs
+      description: Dosya araçları (okuma, yazma, düzenleme, arama)
+    - id: tool_shell
+      plugin: harness.plugins.tool_shell
+      description: bash aracı
+    - id: subagent
+      plugin: harness.plugins.subagent
+      description: Alt ajanlar ve tanımlı alt ajan profilleri
+    - id: scheduler
+      plugin: harness.plugins.scheduler
+      description: Zamanlanmış görevler
+    - id: mcp
+      plugin: harness.plugins.mcp
+      description: Kullanıcıya özel MCP sunucuları (oturumda açılır, araçlar ajan bazında süzülür)
+    - id: skills
+      plugin: harness.plugins.skills
+      description: Kullanıcıya özel skill'ler (SKILL.md; ajan gerektiğinde okur, oturumda aç/kapa, alt ajan bazında süzülür)
+    - id: uploads
+      plugin: harness.plugins.uploads
+      description: Sohbetten dosya yükleme (kullanıcının çalışma dizinindeki uploads/ klasörüne)
+    - id: downloads
+      plugin: harness.plugins.downloads
+      description: Ajanın sunduğu/yazdığı dosyayı sohbetten indirme (send_file aracı + indirme rotası)
+    - id: compress
+      plugin: harness.plugins.compress
+      description: Otomatik bağlam sıkıştırma (model bağlamı dolunca eski geçmişi LLM özetler; ayar agent.auto_compress)
+    - id: files
+      plugin: harness.plugins.files
+      description: Dosya sunumu ve sohbette önizleme (present_file; görsel, video, kod, docx, pptx, xlsx, pdf, html)
+    - id: projects
+      plugin: harness.plugins.projects
+      description: Projeler (orkestratör ajan görevleri bölüp alt ajanlara paralel dağıtır; akış ve token takibi)
+    - id: model_admin
+      plugin: harness.plugins.model_admin
+      description: Model yönetimi (yönetici); sohbet modeli sağlayıcıları ve API anahtarları arayüzden eklenir, config.yaml'a yazılır
+    - id: web-search
+      plugin: harness.plugins.web_search
+      description: Web arama (Tavily) ve sayfa okuma; karar modeli varsa sonuçları kaynak türüne göre sınıflandırıp sıralar (ayar classify)

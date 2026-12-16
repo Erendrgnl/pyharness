@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harness-hello"
+version = "0.1.0"
+description = "PyHarness için örnek eklenti: bir araç ve bir sistem prompt bölümü"
+requires-python = ">=3.12"
+dependencies = []  # harness'ın kendisini buraya yazmayın; çalışan kurulum kullanılır
+
+[project.entry-points."harness.bundles"]
+hello = "harness_hello:bundle.yaml"
+
+[tool.setuptools]
+packages = ["harness_hello"]
+
+[tool.setuptools.package-data]
+harness_hello = ["bundle.yaml"]

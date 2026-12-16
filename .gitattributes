@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.png binary
+harness/static/vendor/* linguist-vendored
+docs/images/* linguist-documentation

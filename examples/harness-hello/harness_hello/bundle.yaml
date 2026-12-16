@@ -1,0 +1,7 @@
+# Bu bundle etkinleştirildiğinde eklenecek satırlar
+- insert:
+    - id: hello
+      plugin: harness_hello.plugin
+      description: Örnek eklenti (hello_world aracı)
+      config:
+        greeting: Merhaba

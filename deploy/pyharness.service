@@ -1,0 +1,22 @@
+# systemd birimi örneği: /etc/systemd/system/pyharness.service
+# Kurulum: sudo systemctl daemon-reload && sudo systemctl enable --now pyharness
+[Unit]
+Description=PyHarness ajan sunucusu
+After=network.target
+
+[Service]
+Type=simple
+User=harness
+Group=harness
+WorkingDirectory=/opt/pyharness
+# Model servisinin API anahtarı: dosyayı sadece harness kullanıcısı okuyabilsin (chmod 600)
+EnvironmentFile=/etc/pyharness/env
+ExecStart=/opt/pyharness/.venv/bin/python -m harness --data /var/lib/pyharness serve
+Restart=always
+RestartSec=3
+# Arayüzden "Yeniden başlat" denince süreç kendini yeniden çalıştırır (execv)
+KillMode=mixed
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

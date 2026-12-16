@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# PyHarness çalışma verisi: sır, veritabanı ve kullanıcı içeriği içerir. ASLA commit'lemeyin.
+/data/
+/data_*/
+*.db
+*.db-shm
+*.db-wal
+secret.key
+config.yaml
+profile.yaml
+!examples/**/config.yaml
+skills_users/
+mcp_users/
+sessions/
+workspaces/
+builtin_skills.json
+
+# Ortam ve sırlar
+.env
+.env.*
+*.pem
+*.p12
+
+# Ön uç derleme çıktısı (yalnızca geliştirme)
+frontend/.build/
+frontend/node_modules/
+wheelhouse/
+
+# Araçlar
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

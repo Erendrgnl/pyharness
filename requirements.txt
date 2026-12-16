@@ -1,0 +1,10 @@
+# PyHarness çalışma zamanı bağımlılıkları (Python 3.12 ile test edildi).
+# İç ağ aynanızdan:   pip install -r requirements.txt
+# Aynasız kurulum için docs/installation.md'deki "wheelhouse" bölümüne bakın.
+starlette>=0.37,<2
+uvicorn>=0.30
+websockets>=12
+httpx>=0.27,<1
+pydantic>=2.6,<3
+PyYAML>=6
+croniter>=2

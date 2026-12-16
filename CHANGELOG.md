@@ -1,0 +1,29 @@
+# Değişiklik günlüğü
+
+Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) ilkelerine yakındır.
+
+## [1.0.0] — 2026-12-16
+
+İlk kararlı sürüm. Lisans: Apache-2.0.
+
+### Eklendi
+- **Türkçe / İngilizce dil desteği:** web arayüzü (sol altta EN/TR düğmesi, ilk seçim tarayıcı diline göre), sunucu hata mesajları, onay kartları, komut satırı (`HARNESS_LANG`) ve `init` ile üretilen `config.yaml`. Bkz. `docs/i18n.md`.
+- `LICENSE` (Apache-2.0) ve `README.en.md`.
+- **Akıl yürütme düzeyi seçici:** sohbet başlığında ve ana ekranda oturum bazında `reasoning_effort` (yok, minimal, düşük, orta, yüksek, çok yüksek, azami). Alt ajanlar üst oturumun düzeyini devralır; `/v1/runs` `effort` alanı kabul eder.
+- **OpenAI `/responses` desteği:** sağlayıcıda `api: responses`. Araç çağrısı ile `reasoning_effort` birlikte yalnızca bu uç noktada kullanılabilen modeller için. İsteğe bağlı `reasoning_summary`.
+- **Claude Code sağlayıcısı:** `api: claudecode`; model menüsünde `claudecode/<model>`. Oturum sürekliliği, canlı akış, izin modlarının Claude Code izin modlarına eşlenmesi ve `--permission-prompt-tool` ile web onay kartları. Yeni `claudecode` eklentisi (onay köprüsü ve skill).
+- **`python -m harness claude`:** çalışan sunucudaki Claude Code'a terminalden istek atan istemci (`--stdin`, `--json`, `--session`, `--effort`, …).
+- **`claude-code` skill'i (İngilizce):** sağlayıcı yapılandırılınca kullanıcıya otomatik eklenir.
+- **Model yönetimi:** sağlayıcı API türü seçimi ve Claude Code kartı; `api` alanı düzenlemede korunur.
+- **Dokümantasyon:** tek parça README konulara bölündü (`docs/`), ekran görüntüleri eklendi; `config.example.yaml`, `SECURITY.md`, `CONTRIBUTING.md`, CI iş akışı, `THIRD_PARTY_NOTICES.md`.
+
+### Değişti
+- Varsayılan ajan personası İngilizce yazıldı ve "kullanıcının dilinde yanıt ver" der (eskiden sabit Türkçe). Mevcut `config.yaml` dosyalarındaki `agent.persona` değişmez.
+- Paket sürümü 1.0.0; `pyproject.toml` açıklaması İngilizce, lisans ve sınıflandırıcılar eklendi.
+- Ürün adı her yerde **PyHarness** oldu (arayüz başlığı, giriş ekranı, dokümantasyon, paket açıklaması).
+- Üretilen varsayılan `config.yaml` sunucuyu `127.0.0.1`'e bağlar (önceden `0.0.0.0`) ve genel örnek sağlayıcı adlarını kullanır.
+- Kurum/ortama özgü örnek adlar (kuruma özgü alan adları) genel örneklerle (`*.example.internal`) değiştirildi.
+
+### Düzeltildi
+- `scripts/mock_llm.py`: proje orkestratörü ajan listesini ayrıştırırken sistem isteminin sonraki satırlarını da ajan sayıyordu.
+- README'deki "bağlam sıkıştırma yok" ifadesi güncel değildi; kaldırıldı.

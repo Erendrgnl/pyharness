@@ -1,0 +1,58 @@
+# PyHarness örnek yapılandırması. Kullanmak için veri dizininize `config.yaml` olarak kopyalayın
+# (python -m harness --data ./data init zaten benzer bir dosya üretir). Ayrıntılar: docs/configuration.md
+# Anahtarları dosyaya yazmak yerine ortam değişkeniyle verin (api_key_env).
+
+server:
+  host: 127.0.0.1            # ağa açmak için 0.0.0.0 + HTTPS ters vekil (docs/security.md)
+  port: 8700
+  trusted_hosts: []          # örn. ["harness.example.com"]
+  secure_cookies: false      # HTTPS arkasındaysa true
+  session_days: 7
+
+llm:
+  providers:
+    # 1) OpenAI uyumlu /chat/completions servisi (vLLM, Ollama, LiteLLM, ...)
+    - id: local
+      base_url: http://127.0.0.1:8000/v1
+      api_key_env: HARNESS_LLM_API_KEY
+      models: [my-model]
+      context_windows: {my-model: 128000}     # otomatik bağlam sıkıştırma için
+
+    # 2) OpenAI: araç çağrısı + akıl yürütme için /responses
+    # - id: openai
+    #   base_url: https://api.openai.com/v1/
+    #   api: responses
+    #   api_key_env: OPENAI_API_KEY
+    #   models: [gpt-5]
+    #   reasoning_summary: auto
+
+    # 3) Yerel Claude Code CLI (kurulu ve girişli olmalı); model menüsünde claudecode/sonnet vb.
+    # - id: claudecode
+    #   api: claudecode
+    #   models: [default, sonnet, opus, haiku]
+    #   timeout: 1800
+    #   allow_bypass: false      # true: "Tam yetki" = bypassPermissions (onaysız, kısıtsız)
+    #   restricted: false        # true: komut araçları kapalı, dosya araçları çalışma dizinine kilitli
+  default: local/my-model
+
+agent:
+  max_steps: 50
+  default_mode: ask            # auto | ask | read-only
+  approval_timeout_s: 900
+  max_subagent_depth: 2
+  auto_compress: true
+
+workspace:
+  per_user: true
+  grantable_roots: []
+
+sandbox:
+  mode: auto                   # none | auto | bwrap | seatbelt (üretimde auto önerilir)
+  allow_network: false
+  path_guard: true
+
+scheduler:
+  timezone: UTC
+
+# python -m harness apikey new ci --user alice --mode read-only  komutu satırları üretir
+api_keys: []

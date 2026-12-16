@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyharness"
+version = "1.0.0"
+description = "Plugin-based, multi-user agent server with a web UI (Python 3.12, works air-gapped, Turkish/English)"
+readme = "README.md"
+requires-python = ">=3.12"
+license = {text = "Apache-2.0"}
+authors = [{name = "Erendrgnl", url = "https://github.com/Erendrgnl"}]
+keywords = ["agent", "llm", "mcp", "claude-code", "self-hosted", "air-gapped"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "License :: OSI Approved :: Apache Software License",
+    "Natural Language :: English",
+    "Natural Language :: Turkish",
+    "Programming Language :: Python :: 3.12",
+    "Framework :: AsyncIO",
+    "Environment :: Web Environment",
+    "Topic :: Software Development",
+]
+dependencies = [
+    "starlette>=0.37,<2",
+    "uvicorn>=0.30",
+    "websockets>=12",
+    "httpx>=0.27,<1",
+    "pydantic>=2.6,<3",
+    "PyYAML>=6",
+    "croniter>=2",
+]
+
+[project.scripts]
+harness = "harness.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/Erendrgnl/pyharness"
+Repository = "https://github.com/Erendrgnl/pyharness"
+Issues = "https://github.com/Erendrgnl/pyharness/issues"
+
+[tool.setuptools.packages.find]
+include = ["harness*"]
+
+[tool.setuptools.package-data]
+harness = ["static/*", "static/**/*", "bundles/*.yaml", "builtin_skills/**/*.md"]
