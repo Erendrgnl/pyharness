@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 import yaml
@@ -9,38 +10,40 @@ from fake_llm import call, text
 from harness.app import build
 from harness.pathguard import Guard, GuardError
 
-from conftest import CONFIG
+from conftest import CONFIG, make_link
 
 
 @pytest.fixture
 def env(tmp_path):
-    """ws (yazılabilir, cwd), izinli (yazılabilir), ro (salt okunur), baska (tanımsız), ws/kisayol → baska."""
+    """ws (yazılabilir, cwd), izinli (yazılabilir), ro (salt okunur), baska (tanımsız), ws/kisayol → baska,
+    home/ornek (ev dizini; tanımsız)."""
     base = tmp_path.resolve()
-    for d in ("ws/sub", "izinli/alt", "baska", "ro"):
+    for d in ("ws/sub", "izinli/alt", "baska", "ro", "home/ornek/.ssh", "home/ornek/Documents"):
         (base / d).mkdir(parents=True)
     (base / "ws" / "a.txt").write_text("ok", encoding="utf-8")
     (base / "izinli" / "alt" / "b.txt").write_text("ok", encoding="utf-8")
     (base / "baska" / "g.txt").write_text("GIZLI", encoding="utf-8")
     (base / "ro" / "x.txt").write_text("ok", encoding="utf-8")
-    os.symlink(base / "baska", base / "ws" / "kisayol")
-    roots = [(str(base / "ws"), True), (str(base / "izinli"), True), (str(base / "ro"), False)]
+    make_link(base / "ws" / "kisayol", base / "baska")
+    roots = [(os.path.normcase(str(base / d)), w) for d, w in (("ws", True), ("izinli", True), ("ro", False))]
 
     def allowed(p, write):
-        s = str(p)
-        return any((s == r or s.startswith(r + "/")) and (w or not write) for r, w in roots)
+        s = os.path.normcase(str(p))
+        return any((s == r or s.startswith(r + os.sep)) and (w or not write) for r, w in roots)
 
-    return base, Guard(allowed, extra_read=[], home="/Users/ornek"), str(base / "ws")
+    return base, Guard(allowed, extra_read=[], home=str(base / "home" / "ornek")), str(base / "ws")
 
 
+# "@" test kökü olur. Windows'ta C:/Users/... biçiminde (bash tırnaksız ters eğik çizgiyi kaçış sayar)
 def passes(env, cmd):
     base, guard, ws = env
-    guard.check(cmd.replace("@", str(base)), ws)
+    guard.check(cmd.replace("@", base.as_posix()), ws)
 
 
 def blocked(env, cmd, match=None):
     base, guard, ws = env
     with pytest.raises(GuardError, match=match):
-        guard.check(cmd.replace("@", str(base)), ws)
+        guard.check(cmd.replace("@", base.as_posix()), ws)
 
 
 OK = [
@@ -56,12 +59,12 @@ OK = [
 
 BLOCKED = [
     "cat /etc/hosts", "cat @/baska/g.txt", "ls ..", "cd / && ls", "cat ../baska/g.txt", "cat ~/.ssh/id_rsa", "cd ~", "cd",
-    "echo x > /tmp/zz", "rm -rf /Users/ornek/x", "find / -name x", "cat $(echo /etc/passwd)", "cat `echo /etc/passwd`",
+    "echo x > /tmp/zz", "rm -rf @/home/ornek/x", "find / -name x", "cat $(echo /etc/passwd)", "cat `echo /etc/passwd`",
     "cat /e*/passwd", "cat /{etc,var}/passwd", "cat $HOME/.zshrc", "eval 'cat /etc/passwd'", "bash -c 'cat /etc/passwd'",
     "echo hi | sh", "sudo ls", "source ~/.bashrc", "cat kisayol/g.txt", "touch @/ro/new.txt", "rm @/ro/x.txt", "mv a.txt @/baska/",
-    "ln -s /Users/ornek/.ssh evil", "cp a.txt /usr/local/bin/x", "python3 -c \"open('/etc/passwd').read()\"", "cat a.txt > /etc/x",
-    "cd ../baska && cat g.txt", "ls /Users/ornek/Documents", "dd if=/dev/zero of=/etc/x", "tar -xf a.tar -C /etc", "cat a.txt 2>/etc/log",
-    'echo "/Users/ornek/.ssh"', "sed -i 's/a/b/' /etc/hosts", "cat 'kapanmamis", "cat @/izinli/../baska/g.txt", "ls kisayol",
+    "ln -s @/home/ornek/.ssh evil", "cp a.txt /usr/local/bin/x", "python3 -c \"open('/etc/passwd').read()\"", "cat a.txt > /etc/x",
+    "cd ../baska && cat g.txt", "ls @/home/ornek/Documents", "dd if=/dev/zero of=/etc/x", "tar -xf a.tar -C /etc", "cat a.txt 2>/etc/log",
+    'echo "@/home/ornek/.ssh"', "sed -i 's/a/b/' /etc/hosts", "cat 'kapanmamis", "cat @/izinli/../baska/g.txt", "ls kisayol",
     "cp @/baska/g.txt .", "cat a.txt | tee /etc/x", "xargs eval", "x=/etc; cat $x/passwd", "ls ~root",
 ]
 
@@ -106,15 +109,44 @@ def test_extra_read_paths_are_readable_but_not_writable(env, tmp_path):
     extra.mkdir()
     (extra / "python").write_text("x", encoding="utf-8")
     g = Guard(guard.allowed, extra_read=[str(extra)], home=None)
-    g.check(f"{extra}/python --version", ws)
+    g.check(f"{extra.as_posix()}/python --version", ws)
     with pytest.raises(GuardError, match="yazma"):
-        g.check(f"touch {extra}/yeni", ws)
+        g.check(f"touch {extra.as_posix()}/yeni", ws)
 
 
 def test_known_gaps_are_explicit(env):
     """Bu bir güvenlik sınırı DEĞİL: yorumlayıcının içinde hesaplanan yollar görülmez (docs/permissions.md ve pathguard.py'de belgelenmiş)."""
     passes(env, "python3 -c \"open(chr(47)+'etc/hosts').read()\"")
     passes(env, "echo \"import os; os.listdir(chr(47))\" > s.py && python3 s.py")
+
+
+# ------------------------------------------------- Windows (Git Bash) yol biçimleri
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Windows yol biçimleri")
+
+
+def _mount(p) -> str:
+    """C:\\x\\y → /c/x/y (Git Bash sürücü bağlama noktası)."""
+    s = p.as_posix()
+    return "/" + s[0].lower() + s[2:]
+
+
+@windows_only
+def test_windows_path_forms_are_checked(env):
+    base, guard, ws = env
+    m = _mount(base)
+    passes(env, f"cat {m}/ws/a.txt")                              # /c/... biçimi
+    passes(env, f"cat '{base}\\ws\\a.txt'")                       # tırnaklı C:\... biçimi
+    passes(env, f"cat {m}/izinli/alt/b.txt && touch {m}/izinli/alt/yeni.txt")
+    passes(env, f"cat {base.as_posix().upper()}/WS/A.TXT")                  # büyük/küçük harf duyarsız
+    passes(env, "git commit -m 'cmd ve powershell ayrıştırma düzeltmesi'")       # komut konumunda değil
+    passes(env, "cat <<'EOF' > a.html\n<script src=\"//cdn.ornek.com/a.js\"></script>\n// yorum\nEOF")
+    for cmd in [f"cat {m}/baska/g.txt", f"cat '{base}\\baska\\g.txt'", f"touch {m}/ro/yeni.txt",
+                f"cd {m}/baska && cat g.txt", "cat /c/Windows/../Users/x/.ssh/id_rsa", "echo x > /c/Windows/x.txt", "ls /c/", "cd /c", "cat C:/Users/kimse/.ssh/id_rsa",
+                "cmd /c type a.txt", "cmd.exe //c dir", "powershell -c ls", "ls && pwsh -c ls", "wsl cat /etc/passwd",
+                "xargs cmd /c echo", "cat $USERPROFILE/x", "cat ${APPDATA}/x", "cat //sunucu/paylasim/x",
+                "cat '\\\\sunucu\\paylasim\\x'", "ls /proc", "cat /proc/self/environ", "cat /dev/sda"]:
+        with pytest.raises(GuardError):
+            guard.check(cmd, ws)
 
 
 # ------------------------------------------------- aracın içinde (sandbox none): uçtan uca
@@ -143,7 +175,7 @@ async def test_bash_tool_guard_for_unattended_and_interactive_agents(tmp_path, f
         for origin in ("schedule", "web"):
             agent = await root.services["agents"].create(user["id"], origin=origin, mode="auto")
             fake_llm.script = [call("bash", command="echo merhaba > cikti.txt && cat cikti.txt"),
-                               call("bash", command=f"cat {tmp_path}/disarida/g.txt"),
+                               call("bash", command=f"cat {tmp_path.as_posix()}/disarida/g.txt"),
                                call("bash", command="cat ../../../../etc/hosts"),
                                call("bash", command="ls /"),
                                call("bash", command="mkdir -p proje/alt && cd proje/alt && echo ok > f.txt && ls"),
@@ -168,17 +200,17 @@ async def test_bash_tool_guard_honours_task_and_profile_paths(tmp_path, fake_llm
     try:
         agent = await root.services["agents"].create(user["id"], origin="schedule", mode="auto")
         agent.extra_roots = [{"path": str(tmp_path / "proje"), "write": False}]
-        fake_llm.script = [call("bash", command=f"cat {tmp_path}/proje/alt/veri.txt"),
-                           call("bash", command=f"echo x > {tmp_path}/proje/yeni.txt"),            # okuma kökünde yazma
-                           call("bash", command=f"cat {tmp_path}/baska/x"),
-                           call("bash", command="cd " + str(tmp_path / "proje" / "alt") + " && cat veri.txt"), text("bitti")]
+        fake_llm.script = [call("bash", command=f"cat {tmp_path.as_posix()}/proje/alt/veri.txt"),
+                           call("bash", command=f"echo x > {tmp_path.as_posix()}/proje/yeni.txt"),            # okuma kökünde yazma
+                           call("bash", command=f"cat {tmp_path.as_posix()}/baska/x"),
+                           call("bash", command="cd " + (tmp_path / "proje" / "alt").as_posix() + " && cat veri.txt"), text("bitti")]
         await agent.run("dene", timeout=20)
         r = results(agent)
         assert "proje-icerik" in r[0]["content"] and r[1]["is_error"] and "yazma" in r[1]["content"] and r[2]["is_error"]
         assert "proje-icerik" in r[3]["content"] and not (tmp_path / "proje" / "yeni.txt").exists()
         sub = await root.services["agents"].create(user["id"], origin="parent", parent=agent, mode="auto")
         sub.interactive = False
-        fake_llm.script = [call("bash", command=f"cat {tmp_path}/proje/alt/veri.txt"), call("bash", command=f"cat {tmp_path}/baska/x"), text("x")]
+        fake_llm.script = [call("bash", command=f"cat {tmp_path.as_posix()}/proje/alt/veri.txt"), call("bash", command=f"cat {tmp_path.as_posix()}/baska/x"), text("x")]
         await sub.run("dene", timeout=20)
         r = results(sub)
         assert "proje-icerik" in r[0]["content"] and r[1]["is_error"]                           # alt ajan da aynı kökler
@@ -192,7 +224,7 @@ async def test_guard_can_be_turned_off_and_is_skipped_when_sandboxed(tmp_path, f
     root, user = await make_app(tmp_path / "a", fake_llm, {"mode": "none", "path_guard": False})
     try:
         agent = await root.services["agents"].create(user["id"], origin="web", mode="auto")       # etkileşimli: kısıtsız çalışır
-        fake_llm.script = [call("bash", command=f"cat {tmp_path}/d/g.txt"), text("x")]
+        fake_llm.script = [call("bash", command=f"cat {tmp_path.as_posix()}/d/g.txt"), text("x")]
         await agent.run("dene", timeout=20)
         assert "DIS-ICERIK" in results(agent)[0]["content"]
     finally:

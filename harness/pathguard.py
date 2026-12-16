@@ -17,6 +17,13 @@ NE YAPMAZ (bilinen sınırlar; bu bir güvenlik SINIRI değil, yedek bir korumad
   içini görmez; ``python -c "open('/etc/x')"`` gibi satır içi kod yalnızca metin olarak taranır.
 - Programların kendi başına eriştiği yerleri (HOME altındaki önbellekler, yapılandırmalar) bilmez.
 Gerçek bir sınır için sandbox (bwrap/Seatbelt) gerekir.
+
+WINDOWS (Git Bash)
+- ``C:\\…``, ``C:/…``, ``/c/…`` (Git Bash sürücü bağlama noktası) ve ``\\\\sunucu\\paylaşım`` yolları da denetlenir.
+- Diğer ``/…`` yolları Git Bash'teki gibi Git kurulum klasörüne çözülür (``/usr/bin`` → ``…\\Git\\usr\\bin``, ``/tmp`` →
+  kullanıcının geçici klasörü); Git klasörü ``/`` gibi kök sayılır. Karşılaştırmalar büyük/küçük harfe duyarsızdır.
+- ``cmd``, ``powershell``, ``wsl`` gibi iç içe kabuklar ve yol içeren Windows ortam değişkenleri reddedilir.
+- Windows'ta OS düzeyinde sandbox yoktur; bu denetim tek korumadır.
 """
 from __future__ import annotations
 
@@ -24,8 +31,11 @@ import glob
 import os
 import re
 import shlex
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
+
+from harness.compat import IS_WINDOWS, git_bash_root
 
 # Okunabilir sistem programları/kütüphaneleri (yazılamaz)
 SYSTEM_READ = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/System", "/Library",
@@ -44,7 +54,21 @@ FORBIDDEN = [
     (re.compile(r"(?<![\w./-])(?:sudo|su|doas)\s"), "yetki yükseltme (sudo/su)"),
     (re.compile(r"\$\{?(?:HOME|PWD|OLDPWD|TMPDIR|TMP|TEMP|XDG_[A-Z_]+)\b"), "yol içeren ortam değişkeni"),
 ]
-URL = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s\"'`]*")
+if IS_WINDOWS:
+    FORBIDDEN += [
+        (re.compile(r"(?:^|[;&|(\n`]|\$\()\s*(?:(?:env|xargs|nohup|time|command|start)\s+)*(?:\S*[\\/])?"
+                    r"(?:cmd|powershell|pwsh|wsl|cscript|wscript|mshta|rundll32|regsvr32)(?:\.exe)?(?![\w.-])", re.I),
+         "iç içe Windows kabuğu (cmd/powershell/wsl)"),
+        (re.compile(r"\$\{?(?:USERPROFILE|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES|SYSTEMROOT|SYSTEMDRIVE|WINDIR|"
+                    r"HOMEDRIVE|HOMEPATH|PUBLIC|ALLUSERSPROFILE|ONEDRIVE)", re.I), "yol içeren ortam değişkeni"),
+    ]
+# Windows: sürücü harfli (C:\x, C:/x) ve UNC (\\sunucu\x) yollar
+WIN_CANDIDATE = re.compile(r"""(?:^|(?<=[\s"'=(,;|&<>`{\[]))([A-Za-z]:[\\/][^\s"'`;|&<>()]*|\\\\[^\s"'`;|&<>()]+)""", re.M)
+WIN_ABS = re.compile(r"^(?:[A-Za-z]:|\\\\|//)")
+UNC = re.compile(r"^(?:\\\\|//)[^\\/]")
+VIRTUAL = re.compile(r"^/(?:proc|dev)(?:/|$)")
+DRIVE_MOUNT = re.compile(r"^/([A-Za-z])(?=/|$)")              # Git Bash: /c/Users → C:\Users
+URL =re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s\"'`]*")
 # komut metninde yola benzeyen parçalar: sözcük başında /… ya da ~…
 CANDIDATE = re.compile(r"""(?:^|(?<=[\s"'=(:,;|&<>`{\[]))(~[^\s"'`;|&<>()]*|/[^\s"'`;|&<>()]*)""", re.M)
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
@@ -81,11 +105,48 @@ class Guard:
     def __init__(self, allowed: Callable[[Path, bool], bool], extra_read: list[str] | None = None,
                  home: str | None = None) -> None:
         self.allowed = allowed                      # (gerçek yol, yazma mı) → izinli mi
-        self.system = [os.path.realpath(p) for p in (*SYSTEM_READ, *(extra_read or []))]
+        self.root = git_bash_root() if IS_WINDOWS else None     # Windows: Git Bash'teki "/"
+        system = [*SYSTEM_READ, *(extra_read or [])]
+        if IS_WINDOWS:
+            system = [self._native(p) for p in system] + [os.environ.get("SystemRoot", r"C:\Windows")]
+            if self.root:
+                system.append(os.path.join(self.root, "mingw64"))
+        self.system = [os.path.realpath(p) for p in system]
         self.home = home
+
+    # ------------------------------------------------------------- Windows yol çevirisi
+    def _native(self, w: str) -> str:
+        """Git Bash yolunu Windows yoluna çevirir (/c/x → C:\\x, /usr → <Git>\\usr, /tmp → %TEMP%). POSIX'te aynen."""
+        if not IS_WINDOWS or not w.startswith("/") or w.startswith("//"):
+            return w
+        m = DRIVE_MOUNT.match(w)
+        if m:
+            return m.group(1).upper() + ":\\" + w[m.end():].lstrip("/").replace("/", "\\")
+        if w == "/tmp" or w.startswith("/tmp/"):
+            return os.path.join(tempfile.gettempdir(), w[5:])
+        if self.root and (w == "/bin" or w.startswith("/bin/")):     # Git Bash: /bin → <Git>\usr\bin
+            return os.path.join(self.root, "usr", "bin", w[5:])
+        if self.root:
+            return os.path.join(self.root, w.lstrip("/"))
+        return w
+
+    def _abs(self, w: str, vcwd: str) -> str:
+        p = os.path.expanduser(w) if w.startswith("~") else self._native(w)
+        if not os.path.isabs(p):
+            p = os.path.join(vcwd, p)
+        return os.path.realpath(p)
+
+    def _is_root(self, p: str) -> bool:
+        """POSIX: yalnızca "/". Windows: sürücü/UNC kökü ya da Git Bash kökü."""
+        if not IS_WINDOWS:
+            return p == "/"
+        return os.path.dirname(p) == p or bool(self.root) and os.path.normcase(p) == os.path.normcase(self.root)
 
     # ------------------------------------------------------------- yol kararı
     def _in_system(self, real: str) -> bool:
+        if IS_WINDOWS:
+            r = os.path.normcase(real)
+            return any(r == s or r.startswith(s.rstrip("\\/") + "\\") for s in map(os.path.normcase, self.system))
         return any(real == s or real.startswith(s.rstrip("/") + "/") for s in self.system)
 
     def permit(self, real: str, write: bool) -> bool:
@@ -95,10 +156,9 @@ class Guard:
             return True
         return self.allowed(Path(real), write)
 
-    @staticmethod
-    def _nearest_existing(real: str) -> str:
+    def _nearest_existing(self, real: str) -> str:
         p = real
-        while p and not os.path.lexists(p) and p != "/":
+        while p and not os.path.lexists(p) and not self._is_root(p):
             p = os.path.dirname(p)
         return p or "/"
 
@@ -111,18 +171,30 @@ class Guard:
         w = word.rstrip(".,:;)]}'\"") if loose else word
         if not w:
             return
+        if IS_WINDOWS:
+            if w in DEV_RW or DEV_FD.match(w) or (not write and w in DEV_RO):
+                return                                          # Git Bash /dev/null vb. sağlar
+            if UNC.match(w):                                    # ağ paylaşımı: realpath ağda takılabilir, çözülmez
+                if loose:
+                    return                                      # metin içinde (ör. HTML'de //cdn.ornek.com/a.js)
+                raise GuardError(f"`{w}`: ağ yolları (UNC) desteklenmiyor")
+            if VIRTUAL.match(w):                                # Git Bash'in sanal /proc, /dev klasörleri (diskte yok)
+                raise self._fail(word, w, write, loose)
         # değişken/süslü parantez/glob: önek izinliyse ve kaçış (..) yoksa serbest, değilse reddet
         for ch, label in (("$", "değişken"), ("`", "komut yerine koyma"), ("{", "süslü parantez genişletmesi")):
             if ch in w:
                 prefix = w.split(ch, 1)[0]
-                base = os.path.realpath(os.path.expanduser(prefix)) if prefix.startswith(("/", "~")) else ""
+                absolute = prefix.startswith(("/", "~")) or IS_WINDOWS and bool(WIN_ABS.match(prefix))
+                base = os.path.realpath(os.path.expanduser(prefix) if prefix.startswith("~") else self._native(prefix)) \
+                    if absolute else ""
                 if ch == "{" and "," not in w and ".." not in w:
                     continue                                   # {} tek başına (find -exec {} gibi)
-                if not base or base == "/" or ".." in w.split(ch, 1)[1] or not self.permit(base, write):
+                if not base or self._is_root(base) or ".." in w.split(ch, 1)[1] or not self.permit(base, write):
                     raise GuardError(f"`{w}`: {label} içeren yol statik olarak denetlenemiyor; açık yol yazın")
                 return
         if any(c in w for c in "*?["):
-            matches = glob.glob(os.path.expanduser(w) if w.startswith("~") else (w if os.path.isabs(w) else os.path.join(vcwd, w)))
+            g = os.path.expanduser(w) if w.startswith("~") else self._native(w)
+            matches = glob.glob(g if os.path.isabs(g) else os.path.join(vcwd, g))
             for m in matches[:200]:
                 self.check_path(m, write, vcwd)
             if not matches:                                     # eşleşme yok: açık dizin önekini yine denetle
@@ -130,19 +202,16 @@ class Guard:
                 if head and head != "/":
                     self.check_path(os.path.dirname(head.rstrip("/")) or head, write, vcwd, loose=loose)
             return
-        p = os.path.expanduser(w) if w.startswith("~") else w
-        if not os.path.isabs(p):
-            p = os.path.join(vcwd, p)
-        real = os.path.realpath(p)
+        real = self._abs(w, vcwd)
         if self.permit(real, write):
             return
         if not os.path.lexists(real):
             anc = self._nearest_existing(real)
-            if loose and (anc == "/" or real.count("/") <= 1 and anc == "/"):
+            if loose and self._is_root(anc):
                 return                                          # "/api/v1" gibi: kök altında olmayan yol, erişilemez
-            if not write and anc == "/":
+            if not write and self._is_root(anc):
                 return
-            if self.permit(anc, write) and anc != "/":
+            if self.permit(anc, write) and not self._is_root(anc):
                 return
         raise self._fail(word, real, write, loose)
 
@@ -155,6 +224,9 @@ class Guard:
         scan = URL.sub(" ", command)
         for m in CANDIDATE.finditer(scan):
             self.check_path(m.group(1), False, os.path.realpath(cwd), loose=True)
+        if IS_WINDOWS:
+            for m in WIN_CANDIDATE.finditer(scan):
+                self.check_path(m.group(1), False, os.path.realpath(cwd), loose=True)
         text = _split_heredocs(command)
         try:
             lex = shlex.shlex(text, posix=True, punctuation_chars=";&|<>()\n")
@@ -203,7 +275,9 @@ class Guard:
         if not words:
             return vcwd
         cmd, args = os.path.basename(words[0]), words[1:]
-        if "/" in words[0] or words[0].startswith("~"):
+        if IS_WINDOWS:
+            cmd = cmd.lower().removesuffix(".exe")                 # RM.EXE → rm
+        if "/" in words[0] or words[0].startswith("~") or IS_WINDOWS and ("\\" in words[0] or WIN_ABS.match(words[0])):
             self.check_path(words[0], False, vcwd)             # komutun kendisi yol ise (./x.sh, /usr/bin/env)
         if cmd in ("cd", "pushd"):
             targets = [a for a in args if not a.startswith("-")]
@@ -211,8 +285,8 @@ class Guard:
             if target == "-":
                 return vcwd
             self.check_path(target, False, vcwd)
-            real = os.path.realpath(os.path.expanduser(target) if target.startswith("~") else os.path.join(vcwd, target))
-            return real        # henüz oluşturulmamış (mkdir -p a/b && cd a/b) klasör de izinliyse sanal olarak izlenir
+            real = self._abs(target, vcwd)
+            return real       # henüz oluşturulmamış (mkdir -p a/b && cd a/b) klasör de izinliyse sanal olarak izlenir
         if cmd == "dd":
             for a in args:
                 if a.startswith(("of=", "if=")):
@@ -238,5 +312,7 @@ class Guard:
         if "://" in a:
             return False
         if a.startswith(("/", "~", ".")) or "/" in a or a == "..":
+            return True
+        if IS_WINDOWS and ("\\" in a or WIN_ABS.match(a)):    # C:\x, C:x (sürücüye göreli), \\sunucu
             return True
         return os.path.lexists(os.path.join(vcwd, a))           # düz ad ama var olan bir dosya/bağlantı olabilir
