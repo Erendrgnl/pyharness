@@ -36,6 +36,11 @@ llm:
 
 - Oturum sürekliliği: harness oturum kimliğinden türetilen UUID ile `--session-id` / `--resume`; bağlam sıkıştırma uygulanmaz.
 - Yanıt metni ve düşünce canlı akar, araç kullanımı akıl yürütme kutusunda `▸ Bash: ls` satırlarıyla görünür; token ve maliyet İzleme'de.
+- Sistem talimatı: her turda Claude Code'un kendi sistem prompt'unun sonuna kısa bir PyHarness ortam notu (web sohbeti,
+  `![](yol)` ile satır içi görsel/video, harness araçlarının olmadığı) ve alt ajan profilinin **talimatı** eklenir
+  (`--append-system-prompt-file`). Harness'in diğer sistem prompt bölümleri (skill, MCP, `present_file`…) Claude Code'a
+  gitmez, çünkü o araçlar orada yoktur. Oturumsuz düz çağrılarda (bağlam özeti vb.) isteğin sistem mesajı kullanılır
+  (`--system-prompt-file`).
 - Harness araçları (`web_search`, `decide`, MCP, skill) Claude Code'a verilmez. `path_guard` ve harness sandbox'ı Claude Code'un
   kendi araçlarını **kapsamaz**; paylaşımlı sunucuda `allow_bypass: false` ve `restricted: true` önerilir.
 - API/CLI/alt ajan oturumları etkileşimsizdir: "Sor"da onay gereken işlem reddedilir.

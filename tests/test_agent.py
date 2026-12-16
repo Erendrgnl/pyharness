@@ -285,6 +285,34 @@ async def test_defined_subagent_profile(app, user, fake_llm):
         pass
 
 
+async def test_profile_update_reaches_open_sessions(app, user):
+    root, _ = app
+    subs, agents, sp = root.services["subagents"], root.services["agents"], root.services["system_prompt"]
+    await subs.save(user["id"], name="inceleyici", description="Kod inceler", instructions="eski kural",
+                    tools=["read_file", "grep", "list_dir"])
+    parent = await agents.create(user["id"], mode="auto")
+    parent.allowed_tools = {"read_file", "grep", "list_dir", "write_file"}
+    child = await agents.create(user["id"], origin="subagent", parent=parent, profile="inceleyici")
+    grandchild = await agents.create(user["id"], origin="subagent", parent=child)        # profilsiz: ebeveynden alır
+    grandchild.allowed_tools = child.allowed_tools
+    task = await agents.create(user["id"], origin="subagent", parent=parent, profile="inceleyici")
+    task.inherit_tool_limit = False                                                       # proje görevi gibi
+    assert "eski kural" in sp.assemble(child)
+
+    await subs.save(user["id"], name="inceleyici", description="Kod inceler", instructions="yeni kural",
+                    tools=["read_file", "write_file", "bash"])
+    assert "yeni kural" in sp.assemble(child) and "eski kural" not in sp.assemble(child)
+    assert child.allowed_tools == {"read_file", "write_file"}             # ebeveynin listesiyle kesişir
+    assert grandchild.allowed_tools == {"read_file", "write_file"}
+    assert task.allowed_tools == {"read_file", "write_file", "bash"}      # proje görevi: ebeveyn sınırı yok
+
+    await subs.save(user["id"], name="inceleyici", description="Kod inceler", instructions="yeni kural", tools=None)
+    assert child.allowed_tools == parent.allowed_tools and task.allowed_tools is None
+
+    await subs.delete(user["id"], "inceleyici")                           # silinen profil: son hâli korunur
+    assert child.profile["instructions"] == "yeni kural"
+
+
 async def test_scheduler_validation_and_timezone(app, user):
     root, _ = app
     sched = root.services["scheduler"]

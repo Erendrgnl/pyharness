@@ -179,7 +179,7 @@ export default {
 " Ebeveynin bütün araçlarını kullanabilsin": " Can use all of the parent's tools",
 "Alt ajanı düzenle: {1}": "Edit subagent: {1}",
 "Ne zaman kullanılır (ana ajan bunu görür)": "When to use (the main agent sees this)",
-"Talimatlar (alt ajanın sistem prompt'u)": "Instructions (the subagent's system prompt)",
+"Talimatlar (alt ajanın sistem prompt'u; claudecode/* modellerinde Claude Code'un sistem prompt'una eklenir)": "Instructions (the subagent's system prompt; for claudecode/* models it is appended to Claude Code's system prompt)",
 "Okuyabileceği klasörler (her satıra bir yol, altları dahil)": "Folders it may read (one path per line, subfolders included)",
 "Yazabileceği klasörler (okuma dahil, altları dahil)": "Folders it may write (includes read, subfolders included)",
 " Bu alt ajan, oturumda verilen klasörlere ek olarak buradakilere her zaman erişir (ana oturumda tanımlı olmasa da, zamanlanmış görevlerde de).": " This subagent always has access to these folders in addition to those granted in the session (even if not defined in the main session, and in scheduled tasks too).",

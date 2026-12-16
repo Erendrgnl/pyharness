@@ -121,6 +121,32 @@ async def test_queued_user_messages_are_joined_and_plain_call_has_no_tools(tmp_p
     assert "--no-session-persistence" in args and args[args.index("--tools") + 1] == ""
 
 
+async def test_profile_instructions_and_env_note_reach_claude(tmp_path, claude_bin, monkeypatch):
+    seen: list[str] = []
+    real_run = cc.ClaudeCodeAdapter._run_once
+
+    async def spy(self, body_, prompt, agent, session_flag, token, push, system_file=None):
+        seen.append(Path(system_file).read_text(encoding="utf-8"))           # dosya tur bitince silinir
+        return await real_run(self, body_, prompt, agent, session_flag, token, push, system_file)
+
+    monkeypatch.setattr(cc.ClaudeCodeAdapter, "_run_once", spy)
+    agent = fake_agent(tmp_path)
+    agent.profile = {"name": "selamlayici", "instructions": "Her yanıtı 'MERHABA' ile başlat.\nİkinci \"satır\" %PATH%"}
+    await adapter(claude_bin).stream(body({"role": "system", "content": "harness prompt"}, U("selam")), None, agent)
+    args = claude_bin.calls()[0]["args"]
+    path = args[args.index("--append-system-prompt-file") + 1]
+    assert "--system-prompt-file" not in args and not Path(path).exists()
+    assert "# Rolün: selamlayici\nHer yanıtı 'MERHABA' ile başlat.\nİkinci \"satır\" %PATH%" in seen[0]
+    assert "PyHarness" in seen[0] and "present_file" in seen[0] and "harness prompt" not in seen[0]
+
+    await adapter(claude_bin).stream(body(U("x")), None, fake_agent(tmp_path, sid="noprof"))   # profilsiz: yalnızca not
+    assert seen[1] == cc.ENV_NOTE
+
+    await adapter(claude_bin).stream(body({"role": "system", "content": "Özetle."}, U("metin")), None, None)
+    args = claude_bin.calls()[2]["args"]
+    assert "--system-prompt-file" in args and "--append-system-prompt-file" not in args and seen[2] == "Özetle."
+
+
 async def test_errors_are_reported(tmp_path, claude_bin, monkeypatch):
     monkeypatch.setenv("FAKE_CLAUDE_MODE", "crash")
     with pytest.raises(LLMError, match="boom: auth failed"):

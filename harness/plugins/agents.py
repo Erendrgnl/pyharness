@@ -47,6 +47,8 @@ class Agent:
         self.last_error: str | None = None
         self.grants: list[dict[str, Any]] = []  # oturuma özel ek erişim izinleri (access eklentisi)
         self.profile: dict[str, Any] | None = None  # tanımlı alt ajan profili (subagent eklentisi)
+        # profil araçları ebeveynin araç listesiyle kesişsin mi (proje görevlerinde False: orkestratörün listesi geçmez)
+        self.inherit_tool_limit = True
         self._current_request: tuple[dict[str, Any], float] | None = None
         self._task: asyncio.Task | None = None
         self._idle = asyncio.Event()

@@ -130,12 +130,14 @@ class Subagents:
                 " VALUES(?,?,?,?,?,?,?,?,?)",
                 (owner_id, name, description, instructions, tools_json, model or None, paths_json, now, now))
         await self.load_all()
+        self.refresh_open(owner_id)
         await self.ctx.emit("subagents/changed", owner_id)
         return self.get(owner_id, name)
 
     async def delete(self, owner_id: int, name_: str) -> None:
         await self.db.execute("DELETE FROM subagent_defs WHERE owner_id=? AND name=?", (owner_id, name_))
         await self.load_all()
+        self.refresh_open(owner_id)
         await self.ctx.emit("subagents/changed", owner_id)
 
     def apply_profile(self, agent) -> None:
@@ -147,10 +149,39 @@ class Subagents:
             return
         agent.profile = prof
         if prof["tools"] is not None:
-            allowed = set(prof["tools"])
-            if agent.parent is not None and agent.parent.allowed_tools is not None:
-                allowed &= agent.parent.allowed_tools
-            agent.allowed_tools = allowed
+            agent.allowed_tools = self._profile_tools(agent, prof)
+
+    @staticmethod
+    def _tool_limit(agent) -> set[str] | None:
+        if agent.parent is None or not agent.inherit_tool_limit:
+            return None
+        return agent.parent.allowed_tools
+
+    def _profile_tools(self, agent, prof) -> set[str] | None:
+        limit = self._tool_limit(agent)
+        if prof["tools"] is None:
+            return limit
+        allowed = set(prof["tools"])
+        return allowed & limit if limit is not None else allowed
+
+    def refresh_open(self, owner_id: int) -> None:
+        """Profil kaydedilince bellekteki açık oturumlar da güncel profili kullansın.
+
+        Talimat (sistem prompt'u her adımda yeniden kurulur), araç listesi ve klasör izinleri hemen geçerli olur;
+        model değişikliği yalnızca yeni oturumlara uygulanır. Ebeveynler çocuklardan önce işlenir ki çocuklar
+        ebeveynin güncel araç listesiyle kesişsin. Silinen profilin açık oturumları son hâlini korur.
+        """
+        by_id = {p["id"]: p for p in self._defs.get(owner_id, {}).values()}
+        agents = [a for a in self.ctx.agents.agents.values() if a.session.owner_id == owner_id]
+        for agent in sorted(agents, key=lambda a: a.depth):
+            if agent.profile is not None:
+                prof = by_id.get(agent.profile.get("id"))
+                if prof is None:
+                    continue
+                agent.profile = prof
+                agent.allowed_tools = self._profile_tools(agent, prof)
+            elif agent.parent is not None and agent.inherit_tool_limit:
+                agent.allowed_tools = agent.parent.allowed_tools
 
     # ------------------------------------------------------------- çalıştırma
     def _inherit(self, child, parent) -> None:
