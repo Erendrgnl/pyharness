@@ -1,7 +1,6 @@
 """Dosya indirme: send_file/write_file meta'sı, indirme rotasının yetki ve yol güvenliği."""
 from __future__ import annotations
 
-import os
 from urllib.parse import quote
 
 import httpx
@@ -11,7 +10,7 @@ from fake_llm import call, text
 from harness.app import build
 from harness.plugins.downloads import Config
 
-from conftest import CONFIG
+from conftest import CONFIG, make_link
 
 H = {"X-Harness": "1"}
 
@@ -50,7 +49,7 @@ async def env(tmp_path, fake_llm):
 
 async def test_send_file_logs_meta_and_download_works(env, fake_llm):
     root, _, c, u, agent, ws = env
-    (ws / "rapor.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    (ws / "rapor.csv").write_bytes(b"a,b\n1,2\n")
     fake_llm.script = [call("send_file", path="rapor.csv", note="aylık rapor"), text("hazır")]
     await agent.run("raporu ver", timeout=10)
     res = next(e["data"] for e in agent.session.events if e["type"] == "tool/result")
@@ -121,7 +120,7 @@ async def test_symlink_pointing_outside_is_refused(env, tmp_path):
     root, _, c, u, agent, ws = env
     outside = tmp_path / "sir.txt"
     outside.write_text("sızdırma", encoding="utf-8")
-    os.symlink(outside, ws / "kisayol.txt")                      # ajanın shell ile kurabileceği saldırı
+    make_link(ws / "kisayol.txt", outside)                      # ajanın shell ile kurabileceği saldırı
     r = await get(c, agent.id, "kisayol.txt")
     assert r.status_code == 403 and "sızdırma" not in r.text
 

@@ -23,9 +23,13 @@ FAKE = Path(__file__).parent / "fake_claude.py"
 
 @pytest.fixture
 def claude_bin(tmp_path, monkeypatch):
-    exe = tmp_path / "claude"
-    exe.write_text(f"#!{sys.executable}\n" + FAKE.read_text(encoding="utf-8"), encoding="utf-8")
-    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    if sys.platform == "win32":                       # Windows'ta shebang yok: npm'in kurduğu gibi bir .cmd sarmalayıcı
+        exe = tmp_path / "claude.cmd"
+        exe.write_text(f'@"{sys.executable}" "{FAKE}" %*\r\n', encoding="utf-8")
+    else:
+        exe = tmp_path / "claude"
+        exe.write_text(f"#!{sys.executable}\n" + FAKE.read_text(encoding="utf-8"), encoding="utf-8")
+        exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
     log = tmp_path / "calls.jsonl"
     monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
     monkeypatch.delenv("FAKE_CLAUDE_MODE", raising=False)

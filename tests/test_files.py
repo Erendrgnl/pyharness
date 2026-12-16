@@ -4,6 +4,7 @@ from __future__ import annotations
 import zipfile
 
 import httpx
+from conftest import make_link
 from fake_llm import call, text
 from test_http import H, client, login
 
@@ -21,7 +22,7 @@ async def test_serves_workspace_files_with_types(app, user):
     agent = await make_agent(root, user)
     ws = agent.workspace
     (ws / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 20)
-    (ws / "k.py").write_text("print(1)\n", encoding="utf-8")
+    (ws / "k.py").write_bytes(b"print(1)\n")
     (ws / "r.docx").write_bytes(b"PK\x03\x04")
     async with client(root) as c:
         assert (await c.get(url(agent, "a.png"), params={"p": "a.png"})).status_code == 401  # giriş yok
@@ -62,7 +63,7 @@ async def test_access_rules(app, user, tmp_path):
     outside.mkdir()
     (outside / "gizli.txt").write_text("x", encoding="utf-8")
     (agent.workspace / "ok.txt").write_text("ok", encoding="utf-8")
-    (agent.workspace / "link.txt").symlink_to(outside / "gizli.txt")
+    make_link(agent.workspace / "link.txt", outside / "gizli.txt")
     other = await root.services["auth"].create_user("mehmet", "parola1234", "user")
     other_agent = await root.services["agents"].create(other["id"], origin="web", mode="auto")
     (other_agent.workspace / "benim.txt").write_text("mehmetin", encoding="utf-8")

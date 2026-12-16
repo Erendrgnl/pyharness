@@ -9,7 +9,7 @@ import httpx
 import pytest
 import pytest_asyncio
 import yaml
-from conftest import CONFIG
+from conftest import CONFIG, POSIX_PERMS
 from fake_llm import FakeLLM, call, text
 from harness.app import build
 from harness.decision import DecideError, choice, predicate, score
@@ -168,7 +168,7 @@ async def test_admin_rpc_persist_and_secrets(dapp):
         assert j["key_hint"] == "…abcd" and j["default"] and "sk-test" not in json.dumps(st)
         r = await post("decision_save", id="jev", protocol="systemone", base_url="https://api.test/v1", model="jev-2")        # anahtar korunur
         assert r.json()["ok"] and yaml.safe_load(cfg.read_text(encoding="utf-8"))["decision_models"][0]["api_key"] == "sk-test-1234abcd"
-        assert stat.S_IMODE(os.stat(cfg).st_mode) == 0o600
+        assert not POSIX_PERMS or stat.S_IMODE(os.stat(cfg).st_mode) == 0o600
         data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
         assert data["llm"]["default"] == "fake/m1" and data["scheduler"]["timezone"] == "Europe/Istanbul"   # diğer bölümler sağlam
         r = await post("decision_save", id="yeni", protocol="decisions", base_url="https://oa.test/v1", api_key="k-9999-aaaa", is_new=True)

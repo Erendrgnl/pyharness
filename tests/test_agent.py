@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 
+from conftest import make_link
 from fake_llm import call, text
 
 
@@ -218,7 +219,7 @@ async def test_outside_access_needs_approval(app, user, fake_llm, tmp_path):
     gizli = tmp_path / "gizli"
     gizli.mkdir()
     (gizli / "s.txt").write_text("sır", encoding="utf-8")
-    (proje / "kacis").symlink_to(gizli)
+    make_link(proje / "kacis", gizli)
     fake_llm.script = [call("read_file", path=str(proje / "kacis" / "s.txt")), text("x")]
     agent.followup("kaç")
     req = await _wait_approval(root, approvals, 3)

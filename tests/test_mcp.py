@@ -17,7 +17,7 @@ from harness.app import build
 from harness.mcpclient import ServerConfig, local_name, render_result
 from harness.plugins.mcp import MASK, Config
 
-from conftest import CONFIG
+from conftest import CONFIG, POSIX_PERMS
 
 FAKE = str(Path(__file__).resolve().parent / "fake_mcp_server.py")
 
@@ -81,8 +81,8 @@ async def test_user_file_permissions_and_secret_masking(env):
     await svc.save_server(user["id"], stdio(env={"TOKEN": "gizli-123"}))
     path = data / "mcp_users" / f"{user['id']}.json"
     assert json.loads(path.read_text(encoding="utf-8"))["servers"]["fake"]["env"] == {"TOKEN": "gizli-123"}
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert not POSIX_PERMS or stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert not POSIX_PERMS or stat.S_IMODE(path.parent.stat().st_mode) == 0o700
     listed = svc.list_servers(user["id"])[0]
     assert listed["env"] == {"TOKEN": MASK}
     # arayüz maskeli değeri geri gönderirse eski token korunur; yeni değer yazılırsa değişir

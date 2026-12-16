@@ -15,7 +15,7 @@ from fake_llm import call, text
 from harness.app import build
 from harness.plugins.skills import Config, build_skill_md, parse_skill_md, slugify
 
-from conftest import CONFIG
+from conftest import CONFIG, POSIX_PERMS
 
 
 async def make_app(tmp_path, fake_llm, skills_config=None):
@@ -67,9 +67,10 @@ async def test_files_permissions_layout_and_roundtrip(env):
     uid = user["id"]
     await svc.save(uid, skill(files={"references/api.md": "API notları"}))
     d = data / "skills_users" / str(uid) / "kod"
-    assert stat.S_IMODE(d.parent.stat().st_mode) == 0o700 and stat.S_IMODE(d.stat().st_mode) == 0o700
-    assert stat.S_IMODE((d / "SKILL.md").stat().st_mode) == 0o600
-    assert stat.S_IMODE((d / "references" / "api.md").stat().st_mode) == 0o600
+    if POSIX_PERMS:
+        assert stat.S_IMODE(d.parent.stat().st_mode) == 0o700 and stat.S_IMODE(d.stat().st_mode) == 0o700
+        assert stat.S_IMODE((d / "SKILL.md").stat().st_mode) == 0o600
+        assert stat.S_IMODE((d / "references" / "api.md").stat().st_mode) == 0o600
     meta, body = parse_skill_md((d / "SKILL.md").read_text(encoding="utf-8"))
     assert meta == {"name": "kod", "description": "Kod incelerken kullan"} and body.startswith("# Adımlar")
     got = svc.get(uid, "kod")

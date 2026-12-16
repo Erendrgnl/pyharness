@@ -5,7 +5,7 @@ import stat
 
 import pytest
 import yaml
-from conftest import CONFIG
+from conftest import CONFIG, POSIX_PERMS
 
 
 async def rpc(app, user, method, **kw):
@@ -25,7 +25,7 @@ async def test_add_edit_delete_provider_persists_and_reloads(app, user):
     data = yaml.safe_load(cfg.read_text(encoding="utf-8"))                      # diskte, ve geri kalan bölümler korunmuş
     assert [p["id"] for p in data["llm"]["providers"]] == ["fake", "openai"]
     assert data["llm"]["default"] == "fake/m1" and data["api_keys"] and data["scheduler"]["timezone"] == "Europe/Istanbul"
-    assert stat.S_IMODE(cfg.stat().st_mode) == 0o600
+    assert not POSIX_PERMS or stat.S_IMODE(cfg.stat().st_mode) == 0o600
     # düzenleme: anahtar verilmezse korunur
     await rpc(app, user, "save_provider", id="openai", base_url="https://api.openai.com/v1", models=["gpt-x"])
     assert yaml.safe_load(cfg.read_text(encoding="utf-8"))["llm"]["providers"][1]["api_key"] == "sk-secret-1234567"

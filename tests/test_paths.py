@@ -14,7 +14,7 @@ from harness.app import build
 from harness.plugins import shell as shell_mod
 from harness.plugins.shell import Sandbox, bwrap_args, seatbelt_profile
 
-from conftest import CONFIG
+from conftest import CONFIG, make_link
 
 HAS_SEATBELT = sys.platform == "darwin" and shutil.which("sandbox-exec") is not None
 needs_seatbelt = pytest.mark.skipif(not HAS_SEATBELT, reason="sandbox-exec (macOS) gerekli")
@@ -243,8 +243,8 @@ async def test_symlinks_pointing_outside_are_invisible_to_search_tools(tmp_path,
     try:
         agent = await root.services["agents"].create(user["id"], mode="auto")
         ws = agent.workspace
-        os.symlink(tree / "baska" / "gizli.txt", ws / "dosya-baglantisi.txt")
-        os.symlink(tree / "baska", ws / "klasor-baglantisi")
+        make_link(ws / "dosya-baglantisi.txt", tree / "baska" / "gizli.txt")
+        make_link(ws / "klasor-baglantisi", tree / "baska")
         (ws / "normal.txt").write_text("GIZLI-ICERIK benzeri ama normal dosya", encoding="utf-8")
         r = await run_calls(agent, fake_llm, call("grep", pattern="GIZLI"), call("list_dir", path="."),
                             call("find_files", pattern="**/*"), call("read_file", path="dosya-baglantisi.txt"),
@@ -270,6 +270,7 @@ def test_bwrap_args_expose_only_system_dirs_and_roots():
     assert "--unshare-net" not in bwrap_args([("/w", True)], [], "/w", True, exists=lambda p: False, islink=lambda p: False)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Seatbelt profili POSIX yolları içerir (macOS)")
 def test_seatbelt_profile_limits_reads_and_writes_to_roots(tmp_path):
     w, r = tmp_path / "w", tmp_path / "r"
     w.mkdir(), r.mkdir()

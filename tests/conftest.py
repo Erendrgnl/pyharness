@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -11,6 +12,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fake_llm import FakeLLM  # noqa: E402
 from harness.app import build  # noqa: E402
+
+# Windows'ta chmod yalnızca salt okunur bayrağını değiştirir; 0o600/0o700 gibi izin kontrolleri orada anlamsız
+POSIX_PERMS = sys.platform != "win32"
+
+
+def make_link(link: Path, target: Path) -> None:
+    """Sembolik bağlantı kurar. Windows'ta yetki yoksa (Geliştirici Modu kapalı) klasör için junction kurar,
+    dosya için testi atlar."""
+    target_is_dir = Path(target).is_dir()
+    try:
+        os.symlink(target, link, target_is_directory=target_is_dir)
+    except OSError:
+        if sys.platform != "win32":
+            raise
+        if not target_is_dir:
+            pytest.skip("Windows: dosya sembolik bağlantısı için Geliştirici Modu ya da yönetici yetkisi gerekir")
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
 
 CONFIG = """
 server: {host: 127.0.0.1, port: 0}
