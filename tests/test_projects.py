@@ -27,7 +27,9 @@ def make_smart(plan_batches, finish_status="done"):
             if n < 2 * len(plan_batches):
                 batch = plan_batches[n // 2]
                 return tc("project_plan", tasks=batch) if n % 2 == 0 else tc("project_run")
-            return tc("project_finish", summary="hepsi tamam", status=finish_status)
+            if n == 2 * len(plan_batches):
+                return tc("project_finish", summary="hepsi tamam", status=finish_status)
+            return {"content": "proje bitti"}
         marker = "Görev ("
         key = last_user.split(marker, 1)[1].split(")", 1)[0] if marker in last_user else "?"
         return {"content": f"sonuç-{key}"}
@@ -45,8 +47,10 @@ def diamond():
 async def wait_status(svc, owner, pid, want=("done", "partial", "failed", "cancelled"), timeout=10):
     for _ in range(int(timeout / 0.05)):
         p = await svc.row(owner, pid)
-        if p["status"] in want:
-            return p
+        rt = svc.runs.get(pid)
+        # orkestratörün turu da bitmiş olmalı (project_finish sonrası son yanıt token sayımını değiştirir)
+        if p["status"] in want and (rt is None or rt.main is None or rt.main.done()):
+            return await svc.row(owner, pid)
         await asyncio.sleep(0.05)
     raise AssertionError(f"zaman aşımı: {p['status']}")
 
@@ -79,7 +83,7 @@ async def test_diamond_flow_tokens_and_dependencies(app, user, fake_llm):
     assert data["series"] and data["series"][-1][1] == p["tokens_in"]
     kinds = [e["kind"] for e in data["events"]]
     assert kinds.count("task_start") == 3 and kinds.count("task_done") == 3 and "plan" in kinds
-    assert kinds[0] == "project" and kinds[-1] == "project"
+    assert kinds[0] == "project" and [k for k in kinds if k != "note"][-1] == "project"
     # c yalnızca a ve b'den sonra başladı
     order = [(e["kind"], e["task_key"]) for e in data["events"] if e["kind"] in ("task_start", "task_done")]
     assert order.index(("task_start", "c")) > order.index(("task_done", "a"))
@@ -248,6 +252,31 @@ async def test_rpc_isolation_and_lifecycle(app, user, fake_llm):
         await login(c)
         assert (await c.post("/api/rpc/projects/delete", headers=H, json={"args": {"project_id": proj["id"]}})).json()["ok"]
         assert (await c.post("/api/rpc/projects/list", headers=H)).json()["result"] == []
+
+
+async def test_orchestrator_without_tasks_is_done_and_followups_update_status(app, user, fake_llm):
+    root, _ = app
+    svc = root.services["projects"]
+    # orkestratör görev açmadan işi kendisi bitirir: proje başarısız değil, tamam sayılır
+    fake_llm.script = [{"content": "işi kendim yaptım"}]
+    p = await svc.create(user["id"], name_="Tek", prompt="kısa iş", model=None, mode="auto", max_parallel=1, agents=None)
+    await svc.start(user["id"], p["id"])
+    done = await wait_status(svc, user["id"], p["id"])
+    assert done["status"] == "done" and done["summary"] == "işi kendim yaptım"
+    orch = root.services["agents"].get(done["orchestrator_sid"])
+    # sonradan sohbetten gelen tur, proje durumunu yeniden hesaplar
+    await root.services["db"].execute("UPDATE projects SET status='failed' WHERE id=?", (p["id"],))
+    fake_llm.script = [{"content": "düzelttim"}]
+    assert (await orch.run("tekrar dene", timeout=10))["status"] == "stop"
+    p2 = await svc.row(user["id"], p["id"])
+    assert p2["status"] == "done" and p2["summary"] == "düzelttim"
+    # sonradan gelen turda project_finish kararı esas alınır
+    fake_llm.script = [tc("project_finish", summary="olmadı", status="failed"), {"content": "kaydettim"}]
+    await orch.run("bitir", timeout=10)
+    p3 = await svc.row(user["id"], p["id"])
+    assert p3["status"] == "failed" and p3["summary"] == "olmadı"
+    ops = [e["data"] for e in (await svc.get(user["id"], p["id"]))["events"] if e["kind"] == "project"]
+    assert ops[-1] == {"op": "failed", "error": None, "followup": True}
 
 
 async def test_agent_whitelist(app, user, fake_llm):

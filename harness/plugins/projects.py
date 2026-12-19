@@ -107,6 +107,18 @@ def _j(v: Any) -> str:
     return json.dumps(v, ensure_ascii=False)
 
 
+def _auto_status(tasks) -> str:
+    """Orkestratör ``project_finish`` çağırmadan normal bittiğinde proje durumu.
+
+    Hiç görev açılmadıysa iş orkestratörün kendisindedir ve başarıyla bittiği varsayılır."""
+    tasks = list(tasks)
+    if not tasks:
+        return "done"
+    ok = any(t["status"] == "done" for t in tasks)
+    bad = any(t["status"] in ("failed", "skipped", "cancelled") for t in tasks)
+    return "failed" if not ok else ("partial" if bad else "done")
+
+
 class Runtime:
     """Çalışan bir projenin bellek durumu."""
 
@@ -216,6 +228,37 @@ class Projects:
         return self._task_out(t, full=True)
 
     # ------------------------------------------------------------------ oluşturma / yaşam döngüsü
+    def approval_gap(self, mode: str, model: str | None) -> str | None:
+        """'auto' modlu projede onay köprüsüne düşecek bir Claude Code modeli varsa açıklaması.
+
+        Proje oturumları etkileşimsizdir; ``allow_bypass`` kapalı Claude Code sağlayıcısı "auto" modu
+        ``acceptEdits`` + onay köprüsüyle çalıştırır ve köprü onay gerektiren her komutu (ör. python) reddeder."""
+        if mode != "auto":
+            return None
+        try:
+            adapter, _ = self.ctx.llm.resolve(model)
+        except Exception:
+            return None
+        p = adapter.provider
+        if p.api != "claudecode" or (p.allow_bypass and not p.restricted):
+            return None
+        why = "restricted açık" if p.restricted else "allow_bypass kapalı"
+        return (f"'{p.id}' Claude Code sağlayıcısında {why}: 'auto' modlu projede onay gerektiren komutlar (ör. python "
+                "çalıştırma) reddedilir. config.yaml'da sağlayıcıya allow_bypass: true ekleyip sunucuyu yeniden başlatın "
+                "ya da projeyi 'ask' modunda çalıştırın.")
+
+    def check_runnable(self, owner_id: int, mode: str, model: str | None, agents: list[str] | None) -> None:
+        """Projenin orkestratör modeli ve (beyaz listedeki) ajan modelleri bu modda çalışabilir mi; değilse ValueError."""
+        gap = self.approval_gap(mode, model)
+        if gap:
+            raise ValueError(f"orkestratör modeli: {gap}")
+        if agents:
+            for p in self.ctx.subagents.list(owner_id):
+                if p["name"] in agents and p.get("model"):
+                    gap = self.approval_gap(mode, p["model"])
+                    if gap:
+                        raise ValueError(f"'{p['name']}' ajanının modeli: {gap}")
+
     async def create(self, owner_id: int, *, name_: str, prompt: str, model: str | None, mode: str,
                      max_parallel: int, agents: list[str] | None) -> dict[str, Any]:
         name_, prompt = name_.strip(), prompt.strip()
@@ -247,6 +290,7 @@ class Projects:
             raise ValueError("proje zaten çalışıyor")
         if project["status"] == "done":
             raise ValueError("tamamlanmış proje yeniden başlatılamaz; yeni bir proje oluşturun")
+        self.check_runnable(owner_id, project["mode"], project["model"], project["agents"])
         # yeniden başlatma: önceki görevler ve olaylar temizlenir
         await self.db.execute("DELETE FROM project_tasks WHERE project_id=?", (pid,))
         await self.db.execute("DELETE FROM project_events WHERE project_id=?", (pid,))
@@ -276,11 +320,8 @@ class Projects:
             res = await rt.orch.run(rt.project["prompt"], source="user", timeout=None)
             if rt.finished:
                 return
-            ok_tasks = [t for t in rt.tasks.values() if t["status"] == "done"]
-            bad = [t for t in rt.tasks.values() if t["status"] in ("failed", "skipped", "cancelled")]
             if res["status"] == "stop":
-                status = "failed" if not rt.tasks or not ok_tasks else ("partial" if bad else "done")
-                await self._finish(rt, status, res.get("output") or "", None)
+                await self._finish(rt, _auto_status(rt.tasks.values()), res.get("output") or "", None)
             else:
                 await self._finish(rt, "failed", res.get("output") or "", res.get("error") or f"orkestratör: {res['status']}")
         except asyncio.CancelledError:
@@ -298,11 +339,40 @@ class Projects:
         for t in rt.tasks.values():
             if t["status"] in ("pending", "running"):
                 await self.save_task(rt, t, status="cancelled", finished_at=time.time())
+        await self._write_status(owner, pid, status, summary, error)
+
+    async def _write_status(self, owner: int, pid: str, status: str, summary: str, error: str | None,
+                            followup: bool = False) -> None:
         now = time.time()
         await self.db.execute("UPDATE projects SET status=?, summary=?, error=?, finished_at=?, updated_at=? WHERE id=?",
                               (status, summary[:20000] or None, error, now, now, pid))
-        await self.event(pid, "project", None, {"op": status, "error": error})
+        data: dict[str, Any] = {"op": status, "error": error}
+        if followup:
+            data["followup"] = True
+        await self.event(pid, "project", None, data)
         self.notify(owner, pid)
+
+    async def on_turn_end(self, agent, finish: str) -> None:
+        """Proje bittikten sonra orkestratör oturumunda çalışan turlar proje durumunu günceller.
+
+        İlk çalıştırmanın sonucunu ``_drive`` yazar; burada yalnızca sonradan (sohbetten) gelen turlar ele alınır.
+        Tur ``project_finish`` çağırdıysa karar o araçta verilmiştir."""
+        if agent.parent is not None or agent.session.meta.get("origin") != "project":
+            return
+        if getattr(agent, "project_finish_called", False):
+            agent.project_finish_called = False
+            return
+        if finish != "stop":
+            return
+        row = await self.db.fetchone("SELECT id, owner_id FROM projects WHERE orchestrator_sid=?", (agent.id,))
+        if row is None:
+            return
+        rt = self.runs.get(row["id"])
+        if rt is not None and not rt.finished:
+            return
+        tasks = await self.db.fetchall("SELECT status FROM project_tasks WHERE project_id=?", (row["id"],))
+        await self._write_status(row["owner_id"], row["id"], _auto_status(tasks), agent.session.final_text() or "",
+                                 None, followup=True)
 
     async def cancel(self, owner_id: int, pid: str) -> None:
         await self.row(owner_id, pid)
@@ -489,6 +559,11 @@ class Projects:
             owner = rt.project["owner_id"]
             prof = self.ctx.subagents.get(owner, t["agent"]) if t["agent"] else None
             child = None
+            gap = self.approval_gap(rt.orch.mode, (prof or {}).get("model") or rt.orch.model)
+            if gap:      # görev yarıda reddedilmek yerine hemen, nedeniyle birlikte başarısız olur
+                await self.save_task(rt, t, status="failed", finished_at=time.time(), error=gap)
+                await self.event(pid, "task_failed", t["key"], {"error": gap})
+                return
             try:
                 title = f"{t['agent'] or 'genel'}: {t['title']}"[:60]
                 child = await self.ctx.agents.create(owner, origin="subagent", parent=rt.orch, title=title,
@@ -621,7 +696,13 @@ async def project_finish(ex: ToolExecution, args: FinishArgs) -> ToolResult:
         return ToolResult("Bekleyen ya da çalışan görev var; önce project_run ile bitir.", is_error=True)
     bad = any(t["status"] in ("failed", "skipped", "cancelled") for t in rt.tasks.values())
     status = args.status if not (args.status == "done" and bad) else "partial"
-    await svc._finish(rt, status, args.summary, None)
+    if rt.finished and not (rt.main and rt.main.done()):
+        return ToolResult("Proje zaten bitti ve kaydedildi.")      # ilk çalıştırmada yinelenen çağrı
+    ex.agent.project_finish_called = True       # tur sonunda durum yeniden hesaplanmasın
+    if rt.finished:      # proje bittikten sonra sohbetten gelen turda: durumu ve özeti güncelle
+        await svc._write_status(rt.project["owner_id"], rt.project["id"], status, args.summary, None, followup=True)
+    else:
+        await svc._finish(rt, status, args.summary, None)
     return ToolResult("Proje kaydedildi.")
 
 
@@ -665,6 +746,7 @@ async def apply(ctx, config: Config) -> None:
 
     ctx.effect(ctx.system_prompt.section("projects", section, order=5))
     ctx.on("session/event", svc.on_session_event)
+    ctx.on("agent/turn-end", svc.on_turn_end)
 
     def teardown() -> None:
         for rt in svc.runs.values():
@@ -689,6 +771,8 @@ async def apply(ctx, config: Config) -> None:
 
     async def p_create(user, name: str, prompt: str, model: str = "", mode: str = "auto", max_parallel: int = 3,
                        agents: list[str] | None = None, start: bool = True) -> dict[str, Any]:
+        if start:            # başlatılamayacak proje taslak olarak kalmasın
+            svc.check_runnable(user["id"], mode, model or None, agents)
         p = await svc.create(user["id"], name_=name, prompt=prompt, model=model or None, mode=mode,
                              max_parallel=max_parallel, agents=agents)
         if start:
