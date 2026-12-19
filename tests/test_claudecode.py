@@ -235,6 +235,28 @@ async def test_bridge_denies_noninteractive_and_read_only(cc_app):
     user = await root.services["auth"].create_user("ayse", "parola1234", "admin")
     api_agent = await root.services["agents"].create(user["id"], origin="api", mode="ask", model="claudecode/sonnet")
     v = await cc.decide_permission(api_agent, "Edit", {}, None)
-    assert v["behavior"] == "deny" and "allow_bypass" in v["message"]
-    ro = await root.services["agents"].create(user["id"], origin="web", mode="read-only", model="claudecode/sonnet")
+    assert v["behavior"] == "deny" and "allow_bypass" in v["message"] and "kaynak: API" in v["message"]
+    # proje görevi: ret mesajı kaynağı ve projeye özgü çözümü söyler
+    orch = await root.services["agents"].create(user["id"], origin="project", mode="auto", model="claudecode/sonnet")
+    child = await root.services["agents"].create(user["id"], origin="subagent", parent=orch, model="claudecode/sonnet")
+    msg = (await cc.decide_permission(child, "Bash", {}, None))["message"]
+    assert "kaynak: alt ajan, kök oturum: proje" in msg and "'ask' modunda" in msg
+    ro =await root.services["agents"].create(user["id"], origin="web", mode="read-only", model="claudecode/sonnet")
     assert (await cc.decide_permission(ro, "Edit", {}, None))["behavior"] == "deny"
+
+
+async def test_auto_project_with_claudecode_without_bypass_is_blocked(cc_app):
+    root = cc_app
+    user = await root.services["auth"].create_user("ayse", "parola1234", "admin")
+    svc = root.services["projects"]
+    assert "allow_bypass" in svc.approval_gap("auto", "claudecode/opus")
+    assert svc.approval_gap("ask", "claudecode/opus") is None and svc.approval_gap("auto", "fake/m1") is None
+    p = await svc.create(user["id"], name_="P", prompt="x", model="claudecode/opus", mode="auto", max_parallel=1, agents=None)
+    with pytest.raises(ValueError, match="orkestratör modeli.*allow_bypass"):
+        await svc.start(user["id"], p["id"])
+    assert (await svc.row(user["id"], p["id"]))["status"] == "draft"
+    # beyaz listedeki ajanın modeli de denetlenir
+    await root.services["subagents"].save(user["id"], name="cc", description="d", instructions="i", model="claudecode/opus")
+    with pytest.raises(ValueError, match="'cc' ajanının modeli"):
+        svc.check_runnable(user["id"], "auto", "fake/m1", ["cc"])
+    svc.check_runnable(user["id"], "ask", "claudecode/opus", ["cc"])     # ask modunda onay kartı çıkar: engel yok

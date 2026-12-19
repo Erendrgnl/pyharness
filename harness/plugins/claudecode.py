@@ -361,6 +361,25 @@ APPROVE_SCHEMA = {
 }
 
 
+ORIGIN_NAMES = {"project": "proje", "api": "API", "schedule": "zamanlanmış görev", "subagent": "alt ajan", "web": "web"}
+
+
+def noninteractive_message(agent) -> str:
+    """Etkileşimsiz oturumda reddedilen izin isteğinin nedeni: oturumun (ve kök oturumun) kaynağını söyler."""
+    origin = agent.session.meta.get("origin") or "?"
+    root = agent
+    while getattr(root, "parent", None) is not None:
+        root = root.parent
+    root_origin = root.session.meta.get("origin") or "?"
+    where = ORIGIN_NAMES.get(origin, origin)
+    if root is not agent and root_origin != origin:
+        where += f", kök oturum: {ORIGIN_NAMES.get(root_origin, root_origin)}"
+    fix = "sağlayıcıda allow_bypass: true verip oturumu 'auto' modda başlatın"
+    if root_origin == "project":
+        fix = "config.yaml'da Claude Code sağlayıcısına allow_bypass: true ekleyin ya da projeyi 'ask' modunda çalıştırın"
+    return f"onay gerekiyor ama oturum etkileşimsiz (kaynak: {where}); {fix}"
+
+
 async def decide_permission(agent, tool_name: str, tool_input: Any, use_id: str | None) -> dict[str, Any]:
     """Claude Code'un izin sorusunu harness onayına çevirir; ``{"behavior": allow|deny, ...}`` döner."""
     from harness.plugins.approval import TOOL_CHOICES
@@ -371,8 +390,7 @@ async def decide_permission(agent, tool_name: str, tool_input: Any, use_id: str 
     if key in agent.session_allowed:
         return {"behavior": "allow", "updatedInput": tool_input}
     if not agent.interactive:
-        return {"behavior": "deny", "message": "onay gerekiyor ama oturum etkileşimsiz (API/zamanlanmış görev); "
-                                               "sağlayıcıda allow_bypass: true verip oturumu 'auto' modda başlatın"}
+        return {"behavior": "deny", "message": noninteractive_message(agent)}
     service = _STATE["approval"]
     if service is None:
         return {"behavior": "deny", "message": "onay servisi kapalı"}
